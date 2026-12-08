@@ -4,10 +4,10 @@ import { copyFile, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/pro
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { ProjectRunner, projectBinary, projectPlanSchema, projectUrl } from '../src/main/project'
+import { ProjectRunner, projectBinary, projectPlanSchema, projectUrl, verifyProject } from '../src/main/project'
 import { runAgent, type ProviderCall } from '../src/main/providers'
 import { parseSettings, Studio } from '../src/main/studio'
-import { projectIsActive, type ProjectActivity } from '../src/shared/types'
+import { projectIsActive, verificationSchema, type ProjectActivity } from '../src/shared/types'
 import { desktopCommandSchema } from '../src/shared/automation'
 
 const fixtures = join(import.meta.dirname, 'fixtures')
@@ -143,5 +143,80 @@ test('Studio permits map edits but blocks generation, deletion and output change
     await assert.rejects(studio.saveBlueprint({ ...bp, outputDir: dir }), /Stop the project/)
     await assert.rejects(studio.setOutputDir(bp.id, dir), /Stop the project/)
     await assert.rejects(studio.startBuild(bp.id), /Stop the project/)
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+const verifyWith = (dir: string, answer: unknown, extra: Partial<Parameters<typeof verifyProject>[0]> = {}) => verifyProject({
+  settings, cwd: dir, signal: new AbortController().signal, onOutput: () => {},
+  agent: async call => { call.onOutput?.('planning commentary'); return typeof answer === 'string' ? answer : JSON.stringify(answer) }, ...extra
+})
+const node = (...args: string[]) => ({ binary: 'node', args })
+
+test('verification passes only on real exit codes, and captures failing output for a later repair', async () => {
+  const dir = await setup()
+  try {
+    let prompt = '', log = ''
+    const passed = await verifyWith(dir, '', {
+      onOutput: chunk => { log += chunk },
+      agent: async call => { prompt = call.prompt; return JSON.stringify({ commands: [node('fixture-build.mjs')] }) }
+    })
+    assert.equal(passed.status, 'passed')
+    assert.deepEqual(passed.commands, ['node fixture-build.mjs'])
+    assert.match(log, /Verification passed/)
+    assert.match(prompt, /application verification agent/)
+    assert.match(prompt, /Do not create, edit or delete any file/)
+    assert.doesNotMatch(prompt, /launcher script|You may fix/)
+
+    await writeFile(join(dir, 'build-failure'), '')
+    await writeFile(join(dir, 'never.mjs'), "import { writeFileSync } from 'node:fs'; writeFileSync('ran-after-failure', '')")
+    const failed = await verifyWith(dir, { commands: [node('fixture-build.mjs'), node('never.mjs')] })
+    assert.equal(failed.status, 'failed')
+    assert.match(failed.output, /Fixture compiler error/)
+    assert.doesNotMatch(failed.output, /planning commentary/)
+    assert.match(failed.detail, /code 7/)
+    assert.deepEqual(failed.commands, ['node fixture-build.mjs'])
+    await assert.rejects(readFile(join(dir, 'ran-after-failure')))
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('verification that cannot run is an error, and an unsafe plan executes nothing', async () => {
+  const dir = await setup()
+  try {
+    for (const answer of [
+      'Not JSON', { error: 'No toolchain.' }, { commands: [] },
+      { commands: [node('fixture-build.mjs')], url: 'http://127.0.0.1:3000/' },
+      { commands: [node('fixture-build.mjs'), { binary: 'cmd', args: ['/c', 'echo'] }] },
+      { commands: [node('fixture-build.mjs'), node('a&calc')] },
+      { commands: [{ binary: 'app-studio-nonexistent-compiler', args: [] }] }
+    ]) {
+      const result = await verifyWith(dir, answer)
+      assert.equal(result.status, 'error', JSON.stringify(answer))
+      assert.match(result.detail, /Could not verify/)
+      assert.deepEqual(result.commands, [])
+    }
+    await assert.rejects(readFile(join(dir, 'compiled.txt')))
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('local models skip verification; hangs fail, cancellation rejects and output stays bounded', async () => {
+  const dir = await setup()
+  try {
+    const skipped = await verifyWith(dir, '', { settings: parseSettings({ provider: 'local' }), agent: async () => { throw new Error('must not be called') } })
+    assert.equal(skipped.status, 'skipped')
+
+    await copyFile(join(fixtures, 'sleep.mjs'), join(dir, 'sleep.mjs'))
+    const hung = await verifyWith(dir, { commands: [node('sleep.mjs')] }, { timeoutMs: 500 })
+    assert.equal(hung.status, 'failed')
+    assert.match(hung.detail, /did not finish in time/)
+
+    const abort = new AbortController()
+    await assert.rejects(verifyWith(dir, { commands: [node('sleep.mjs')] }, {
+      signal: abort.signal, onOutput: chunk => { if (chunk.includes('$ node sleep.mjs')) setTimeout(() => abort.abort(), 200) }
+    }))
+
+    await writeFile(join(dir, 'noisy.mjs'), "console.log('x'.repeat(50_000)); console.log('last line'); process.exitCode = 1")
+    const noisy = await verifyWith(dir, { commands: [node('noisy.mjs')] })
+    assert.ok(verificationSchema.safeParse(noisy).success)
+    assert.match(noisy.output, /last line/)
   } finally { await rm(dir, { recursive: true, force: true }) }
 })
