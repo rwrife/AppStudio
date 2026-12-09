@@ -231,6 +231,21 @@ export interface BuildRun {
 
 export const projectActionSchema = z.enum(['build', 'run'])
 export type ProjectAction = z.infer<typeof projectActionSchema>
+/** `verify` is planned for build agents only; it is deliberately not a user-startable project action. */
+export type ProjectPlanPurpose = ProjectAction | 'verify'
+
+export const verificationSchema = z.object({
+  /**
+   * passed: every command exited with 0. failed: a command ran and failed, so its output can drive a repair.
+   * error: verification could not be carried out (bad plan, missing tool). skipped: the provider cannot run commands.
+   * Only `passed` is evidence that the code works.
+   */
+  status: z.enum(['passed', 'failed', 'error', 'skipped']),
+  commands: z.array(text(90_000)).max(8),
+  output: text(20_000),
+  detail: text(4000)
+})
+export type Verification = z.infer<typeof verificationSchema>
 export const projectActivitySchema = z.object({
   id, blueprintId: id, outputDir: text(1000), action: projectActionSchema,
   provider: z.enum(providerIds), model: text(120),

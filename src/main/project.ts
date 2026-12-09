@@ -5,7 +5,7 @@ import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { extractJson, projectActionPrompt } from '../shared/prompts'
-import { projectIsActive, type ProjectAction, type ProjectActivity, type ProviderSettings } from '../shared/types'
+import { projectIsActive, type ProjectAction, type ProjectActivity, type ProjectPlanPurpose, type ProviderSettings, type Verification } from '../shared/types'
 import { assertSafeArgs, resolveBinary, runCommand } from './process'
 import { runAgent } from './providers'
 
@@ -85,6 +85,76 @@ async function waitForPreview(url: string, signal: AbortSignal) {
   throw new Error(`The app did not become ready at ${url} within 60 seconds. ${detail}`)
 }
 
+interface PlanRequest {
+  settings: ProviderSettings
+  cwd: string
+  signal: AbortSignal
+  onOutput: (chunk: string) => void
+  agent?: typeof runAgent
+}
+
+/** Asks the provider's agent which commands fit this project, and validates all of them before any can run. */
+async function planCommands(purpose: ProjectPlanPurpose, port: number, { settings, cwd, signal, onOutput, agent = runAgent }: PlanRequest) {
+  onOutput(`Asking ${settings.provider} to inspect the project and choose ${purpose} commands...\n`)
+  const answer = await agent({
+    settings, taskId: `project-${purpose}`, cwd,
+    prompt: projectActionPrompt(purpose, process.platform, port),
+    timeoutMs: 10 * 60_000, signal, onOutput
+  })
+  signal.throwIfAborted()
+  const json = extractJson(answer)
+  const failure = z.object({ error: z.string().min(1).max(4000) }).safeParse(json)
+  if (failure.success) throw new Error(failure.data.error)
+  const plan = projectPlanSchema.parse(json)
+  const url = plan.url ? projectUrl(plan.url, port) : undefined
+  if (purpose !== 'run' && url) throw new Error(`A project ${purpose} must finish, not launch a server.`)
+  plan.commands.forEach(validateCommand)
+  return { commands: plan.commands, url }
+}
+
+const commandLine = (command: Command) => [command.binary, ...command.args].join(' ')
+const commandTimeout = 30 * 60_000
+
+/**
+ * Checks generated code by running the project's own build and test commands. Only real exit codes produce `passed`.
+ * Cancellation rejects instead of returning a result, so an interrupted check is never recorded as an outcome.
+ */
+export async function verifyProject(request: PlanRequest & { timeoutMs?: number }): Promise<Verification> {
+  const { settings, cwd, signal, onOutput, timeoutMs = commandTimeout } = request
+  signal.throwIfAborted()
+  const result: Verification = { status: 'error', commands: [], output: '', detail: '' }
+  const finish = (status: Verification['status'], detail: string) => {
+    onOutput(`\n${detail}\n`)
+    return { ...result, status, detail: detail.slice(0, 4000) }
+  }
+  if (settings.provider === 'local') return finish('skipped', 'Verification skipped: Local-model agents cannot execute commands.')
+  // Keep only command output: the planning agent's commentary is not evidence about the code.
+  const capture = (chunk: string) => { result.output = (result.output + chunk).slice(-20_000); onOutput(chunk) }
+  try {
+    const { commands } = await planCommands('verify', 0, request)
+    for (const command of commands) {
+      signal.throwIfAborted()
+      const binary = await projectBinary(cwd, command)
+      const line = commandLine(command)
+      result.commands.push(line)
+      capture(`\n$ ${line}\n`)
+      let timedOut = false
+      const { code } = await runCommand(binary, { cwd, args: command.args, stdin: '', timeoutMs, signal, onOutput: capture }).catch(error => {
+        // A hanging build or test is a fault in the project, unlike a command that could not be started.
+        timedOut = !signal.aborted && error instanceof Error && error.message.startsWith('Timed out')
+        if (!timedOut) throw error
+        return { code: null }
+      })
+      signal.throwIfAborted()
+      if (code !== 0) return finish('failed', `Verification failed: "${command.binary}" ${timedOut ? 'did not finish in time' : `exited with code ${code}`}.`)
+    }
+    return finish('passed', 'Verification passed.')
+  } catch (error) {
+    if (signal.aborted) throw error
+    return finish('error', `Could not verify the project: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
 export class ProjectRunner {
   activity?: ProjectActivity
   private abort?: AbortController
@@ -140,31 +210,18 @@ export class ProjectRunner {
       await this.save(activity)
       if (!(await stat(activity.outputDir)).isDirectory()) throw new Error('Generate the project before building or running it.')
       const port = await availablePort()
-      append(`Asking ${activity.provider} to inspect the project and choose ${activity.action} commands...\n`)
-      const answer = await this.agent({
-        settings, taskId: `project-${activity.action}`, cwd: activity.outputDir,
-        prompt: projectActionPrompt(activity.action, process.platform, port),
-        timeoutMs: 10 * 60_000, signal, onOutput: append
-      })
-      signal.throwIfAborted()
-      const json = extractJson(answer)
-      const failure = z.object({ error: z.string().min(1).max(4000) }).safeParse(json)
-      if (failure.success) throw new Error(failure.data.error)
-      const plan = projectPlanSchema.parse(json)
-      const url = plan.url ? projectUrl(plan.url, port) : undefined
-      if (activity.action === 'build' && url) throw new Error('A project build must finish, not launch a server.')
-      // Validate every command before executing any of the agent's plan.
-      plan.commands.forEach(validateCommand)
+      const plan = await planCommands(activity.action, port, { settings, cwd: activity.outputDir, signal, onOutput: append, agent: this.agent })
+      const { url } = plan
       for (let index = 0; index < plan.commands.length; index++) {
         signal.throwIfAborted()
         const command = plan.commands[index]
         const binary = await projectBinary(activity.outputDir, command)
         const launch = activity.action === 'run' && index === plan.commands.length - 1
-        append(`\n$ ${command.binary} ${command.args.join(' ')}\n`)
+        append(`\n$ ${commandLine(command)}\n`)
         if (!launch) {
           if (activity.action === 'build') activity.status = 'running'
           const result = await runCommand(binary, {
-            cwd: activity.outputDir, args: command.args, stdin: '', timeoutMs: 30 * 60_000, signal, onOutput: append
+            cwd: activity.outputDir, args: command.args, stdin: '', timeoutMs: commandTimeout, signal, onOutput: append
           })
           if (result.code !== 0) throw new Error(`Command "${command.binary}" exited with code ${result.code}. See project output.`)
           continue
