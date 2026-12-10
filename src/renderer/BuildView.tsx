@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Ban, Bot, CircleAlert, CircleCheck, Clock, ExternalLink, FolderOpen, Hammer, LoaderCircle, Play, Settings2, Square, TriangleAlert } from 'lucide-react'
-import { contextKinds, planBuild, resourceProblems } from '../shared/plan'
+import { Ban, Bot, CircleAlert, CircleCheck, CircleSlash, Clock, ExternalLink, FolderOpen, Hammer, LoaderCircle, Play, Settings2, Square, TriangleAlert } from 'lucide-react'
+import { checkSummary, contextKinds, planBuild, resourceProblems, type CheckSummary } from '../shared/plan'
 import { projectIsActive, type Blueprint, type BuildRun, type BuildTask, type MindNode, type ProjectAction, type ProjectActivity, type ProviderInfo, type ProviderSettings } from '../shared/types'
 import { errorText } from './App'
 
@@ -8,6 +8,17 @@ const taskIcons: Record<BuildTask['status'], ReactNode> = {
   waiting: <Clock size={14} />, running: <LoaderCircle size={14} className="spin" />, done: <CircleCheck size={14} />,
   failed: <CircleAlert size={14} />, cancelled: <Ban size={14} />, skipped: <Ban size={14} />
 }
+const checkIcons: Record<CheckSummary['status'], ReactNode> = {
+  passed: <CircleCheck size={11} />, failed: <CircleAlert size={11} />, error: <TriangleAlert size={11} />,
+  skipped: <CircleSlash size={11} />, repairing: <LoaderCircle size={11} className="spin" />
+}
+
+function CheckLine({ task }: { task: BuildTask }) {
+  const check = checkSummary(task)
+  if (!check) return null
+  return <small className={`task-check ${check.status}`}>{checkIcons[check.status]}{check.label}</small>
+}
+
 const taskLabels: Record<BuildTask['status'], string> = { waiting: 'Waiting', running: 'Running', done: 'Done', failed: 'Failed', cancelled: 'Cancelled', skipped: 'Skipped' }
 
 function duration(task: BuildTask) {
@@ -46,6 +57,7 @@ export function BuildCenter({ blueprint, run, projectActivity, selectedId, onSel
               <span className="task-top">{task.role === 'agent' ? <Bot size={13} /> : <Hammer size={13} />}<em>{taskLabels[task.status]}</em>{taskIcons[task.status]}</span>
               <strong>{task.title}</strong>
               <small>{task.dependsOn.length ? `after ${task.dependsOn.map(titleOf).slice(0, 3).join(', ')}${task.dependsOn.length > 3 ? ` +${task.dependsOn.length - 3}` : ''}` : 'starts first'}</small>
+              <CheckLine task={task} />
               {task.startedAt && <small className="task-time">{duration(task)}</small>}
             </button>)}
             {!phase.items.length && <p className="fine-print">No buildable nodes yet — add features, screens, data or integrations.</p>}
@@ -54,6 +66,14 @@ export function BuildCenter({ blueprint, run, projectActivity, selectedId, onSel
       </div>
       {selected && <div className="log-panel agent-log">
         <div className="log-heading"><span className="section-kicker">AGENT OUTPUT</span><strong>{selected.title}</strong>{selected.error && <span className="log-error"><CircleAlert size={12} />{selected.error.split('\n')[0]}</span>}</div>
+        {(() => {
+          const check = checkSummary(selected)
+          return check && <div className={`check-strip ${check.status}`} role="status">
+            {checkIcons[check.status]}
+            <div><strong>{check.label}</strong><p>{check.detail}{check.status === 'skipped' ? ' The code was not run, so it is not proven to work.' : ''}</p>
+              {check.commands.length > 0 && <code>{check.commands.join(' → ')}</code>}</div>
+          </div>
+        })()}
         <pre ref={logRef}>{selected.log || selected.error || (run ? 'Waiting to start…' : 'Output appears here once the build starts.')}{selected.error && selected.log ? `\n\n${selected.error}` : ''}</pre>
       </div>}
     </>}

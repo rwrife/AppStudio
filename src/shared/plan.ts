@@ -1,4 +1,4 @@
-import { blueprintSchema, buildDependencies, contextKinds, executionTaskId, isCodeNode, resourceOwner, type Blueprint, type BuildTask, type MindNode, type NodeConnection, type NodeKind } from './types'
+import { blueprintSchema, buildDependencies, contextKinds, executionTaskId, isCodeNode, resourceOwner, type Blueprint, type BuildTask, type MindNode, type NodeConnection, type NodeKind, type Verification } from './types'
 
 export const kindLabels: Record<NodeKind, string> = {
   app: 'App', unspecified: 'Auto-detect', feature: 'Feature', screen: 'Screen', data: 'Data', integration: 'Integration', resource: 'Resource',
@@ -200,4 +200,26 @@ export function runnableTasks(tasks: BuildTask[]) {
 export function blockedTasks(tasks: BuildTask[]) {
   const status = new Map(tasks.map(item => [item.id, item.status]))
   return tasks.filter(item => item.status === 'waiting' && item.dependsOn.some(dep => ['failed', 'cancelled', 'skipped'].includes(status.get(dep) ?? '')))
+}
+
+export interface CheckSummary { status: Verification['status'] | 'repairing'; label: string; detail: string; commands: string[] }
+
+const repairs = (count: number) => `${count} repair${count === 1 ? '' : 's'}`
+
+/**
+ * Plain-language summary of a task's latest project check for the Build view. Only `passed` claims the code works;
+ * a skipped check (Local models) is never presented as a pass. Undefined when the task has not been checked.
+ */
+export function checkSummary(task: BuildTask): CheckSummary | undefined {
+  const check = task.verification
+  if (!check) return undefined
+  const repaired = Math.max(0, (task.attempts ?? 1) - 1)
+  const base = { detail: check.detail, commands: check.commands }
+  if (task.status === 'running' && check.status === 'failed') return { ...base, status: 'repairing', label: `Check failed · repair ${repaired} running` }
+  switch (check.status) {
+    case 'passed': return { ...base, status: 'passed', label: repaired ? `Check passed after ${repairs(repaired)}` : 'Check passed' }
+    case 'failed': return { ...base, status: 'failed', label: repaired ? `Check failed after ${repairs(repaired)}` : 'Check failed' }
+    case 'error': return { ...base, status: 'error', label: 'Check could not run' }
+    case 'skipped': return { ...base, status: 'skipped', label: 'Check skipped' }
+  }
 }
