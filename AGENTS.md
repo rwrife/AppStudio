@@ -4,7 +4,7 @@
 
 App Studio is a mind-map driven AI app builder. A user describes an app idea, shapes it into a mind map where every node is one detail of the application (a feature, screen, data model, integration, rule or constraint), answers AI-generated questions for each node, and then lets a coordinator agent run one sub-agent per buildable node to generate the app.
 
-The current product is a local Electron proof of concept. AI work runs through the CLI of a subscription the user already has — GitHub Copilot CLI, OpenAI Codex CLI or Claude Code — with the user choosing the model ID — or through **Local models**: any OpenAI-compatible server on the user's machine or network (LM Studio, Ollama, llama.cpp, or vLLM on Linux/WSL). Treat broader capabilities (verification loops, re-planning, deployment, merge conflict resolution between agents) as goals, not shipped features.
+The current product is a local Electron proof of concept. AI work runs through the CLI of a subscription the user already has — GitHub Copilot CLI, OpenAI Codex CLI or Claude Code — with the user choosing the model ID — or through **Local models**: any OpenAI-compatible server on the user's machine or network (LM Studio, Ollama, llama.cpp, or vLLM on Linux/WSL). Node agents' code is checked with the project's own build/test commands and failures are sent back for repair (`src/main/repair.ts`); treat broader capabilities (re-planning, deployment, merge conflict resolution between agents) as goals, not shipped features.
 
 ## Repository layout
 

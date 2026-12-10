@@ -4,7 +4,7 @@
 
 App Studio is an AI-powered, no-code app builder that works from a **mind map**. You describe an idea, shape it into features, screens, data, integrations, shared resources, UX design, architecture, business rules and constraints, and answer AI questions about the details. A coordinator runs **one sub-agent per code-output node**; instruction-only nodes and resource contracts go into **AGENTS.md** for current and future tasks.
 
-> **Status:** proof of concept (v0.1). The full idea → map → interview → multi-agent build loop works end to end. Verification loops, re-planning, deployment and merge-conflict handling between agents are goals, not shipped features.
+> **Status:** proof of concept (v0.1). The full idea → map → interview → multi-agent build loop works end to end. An initial check-and-repair step for node agents ships; re-planning, deployment and merge-conflict handling between agents are goals, not shipped features.
 
 ![Mind map with AI interview](docs/screenshots/blueprint.png)
 
@@ -82,7 +82,7 @@ The [Brass & Steam example workflow](examples/README.md) provides a portable, re
 
 ![Multi-agent build view](docs/screenshots/build.png)
 
-Live logs, failures, skipped and cancelled tasks are shown honestly. A node is marked **Built** only when its agent succeeded.
+Live logs, failures, skipped and cancelled tasks are shown honestly. A node is marked **Built** only when its agent succeeded. With a CLI provider, App Studio then has the agent choose the project's own build and test commands, runs them itself, and sends any failure back to the same node agent as a repair prompt (up to 2 repairs). The node is **Built** only when that check passes; if it still fails, or cannot be run, the task fails with the reason. Checks wait for other agents to stop writing to the shared output folder. Local-model agents cannot run commands, so their check is recorded as skipped, never as passed. The result and attempt count are stored on each task in the run (`verification`, `attempts`) and appear in `studio_get_state`; the Build view does not show them yet.
 
 ## Model providers
 
@@ -168,7 +168,7 @@ Tests and the smoke run use `tests/fixtures/mock-openai.mjs`, a small OpenAI-com
 
 ## Limitations
 
-- Proof of concept: no verification loop or re-planning after a failed agent; failed tasks block their dependants.
+- Proof of concept: only node agents are checked (not foundation or integration), the repair limit is fixed at 2, and there is no re-planning after a failed agent; failed tasks block their dependants.
 - Parallel sub-agents share one output folder and are told to stay in their node's folder; conflicting edits to shared files are possible.
 - Local agents have no shell, so they cannot install packages or run tests.
 - The Copilot CLI flow has been verified with a real subscription. The Codex and Claude Code flags follow their documentation but have not yet been verified on a real install.

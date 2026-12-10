@@ -5,10 +5,11 @@ import { isAbsolute, join } from 'node:path'
 import { z } from 'zod'
 import { ask, detectProviders, providerDefs, runAgent } from './providers'
 import { blockedTasks, blueprintSpec, completeness, isBuildable, planBuild, resourceProblems, resourceState, runnableTasks, slug } from '../shared/plan'
-import { acceptancePrompt, acceptanceResponse, agentPrompt, analysisPrompt, analysisResponse, answerPrompt, answerResponse, branchesPrompt, branchesResponse, extractJson, interviewPrompt, questionsResponse } from '../shared/prompts'
+import { repairPrompt, acceptancePrompt, acceptanceResponse, agentPrompt, analysisPrompt, analysisResponse, answerPrompt, answerResponse, branchesPrompt, branchesResponse, extractJson, interviewPrompt, questionsResponse } from '../shared/prompts'
 import { mergeAgentInstructions } from '../shared/instructions'
 import { blueprintSchema, projectActionSchema, projectActivitySchema, providerSettingsSchema, type Blueprint, type BranchSuggestion, type BuildRun, type ProviderSettings, type Snapshot } from '../shared/types'
-import { ProjectRunner } from './project'
+import { ProjectRunner, verifyProject } from './project'
+import { buildWithRepair, WriteGate } from './repair'
 
 export const defaultSettings: ProviderSettings = {
   provider: 'local',
@@ -334,6 +335,7 @@ export class Studio {
 
   private async execute(run: BuildRun, blueprint: Blueprint, settings: ProviderSettings, signal: AbortSignal) {
     const running = new Map<string, Promise<void>>()
+    const gate = new WriteGate()
     const startTask = (task: BuildRun['tasks'][number]) => {
       task.status = 'running'
       task.startedAt = new Date().toISOString()
@@ -341,7 +343,16 @@ export class Studio {
       const append = (chunk: string) => { task.log = (task.log + chunk).slice(-maxLog); this.emit() }
       const work = (async () => {
         try {
-          const summary = await runAgent({ settings, taskId: task.id, prompt: agentPrompt(blueprint, task, run.tasks), cwd: run.outputDir, timeoutMs: agentTimeout, signal, onOutput: append })
+          const agent = (prompt: string) => runAgent({ settings, taskId: task.id, prompt, cwd: run.outputDir, timeoutMs: agentTimeout, signal, onOutput: append })
+          const prompt = agentPrompt(blueprint, task, run.tasks)
+          // Coordinator tasks scaffold and integrate around node work; each node agent's code is checked before it counts as built.
+          const summary = task.role === 'agent'
+            ? await buildWithRepair({
+              task, prompt, gate, log: append, runAgent: agent,
+              repairPrompt: (verification, attempt) => repairPrompt(blueprint, task, verification, attempt, run.tasks),
+              verify: () => verifyProject({ settings, cwd: run.outputDir, signal, onOutput: append })
+            })
+            : await gate.write(() => agent(prompt))
           if (!task.log.includes(summary.trim().slice(0, 200))) append(`\n${summary.trim()}\n`)
           task.status = 'done'
           if (task.role === 'agent') await this.setNodeStatus(run.blueprintId, task.nodeId, 'built')

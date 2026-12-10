@@ -214,6 +214,10 @@ export interface BuildTask {
   startedAt?: string
   finishedAt?: string
   error?: string
+  /** Agent runs for this task, counting repairs. */
+  attempts?: number
+  /** Latest check of the project after this task's agent. Only `passed` is evidence the code works. */
+  verification?: Verification
 }
 
 export interface BuildRun {
