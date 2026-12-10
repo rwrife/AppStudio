@@ -329,6 +329,10 @@ try {
   assert.ok(!finished.run.tasks.some(task => task.nodeId === resource.id))
   const openTask = finished.run.tasks.find(task => task.nodeId === open.id)
   assert.ok(openTask.dependsOn.includes(`agent-${save.id}`))
+  // Local-model agents cannot run commands: each node check is recorded and shown as skipped, never as passed.
+  for (const task of finished.run.tasks.filter(task => task.role === 'agent')) assert.equal(task.verification?.status, 'skipped')
+  assert.equal(await page.locator('.task-check.skipped').count(), 3)
+  assert.equal(await page.locator('.task-check.passed').count(), 0)
   const hidePrivatePath = await page.addStyleTag({ content: '.run-meta, .path-field input { visibility: hidden; }' })
   await page.locator('.right-panel').evaluate(panel => { panel.scrollTop = 0 })
   await page.screenshot({ path: join(shots, 'build.png') })
