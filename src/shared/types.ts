@@ -173,6 +173,8 @@ export const providerSettingsSchema = z.object({
   models: perProvider(z.array(modelIdSchema).max(50).default([])),
   selectedModel: perProvider(modelIdSchema.or(z.literal('')).default('')),
   maxParallelAgents: z.number().int().min(1).max(6),
+  /** Times a failed project check is sent back to the node agent before the task fails. 0 checks without repairing. */
+  maxRepairAttempts: z.number().int().min(0).max(5).default(2),
   binaryPaths: perProvider(text(1000).default('')),
   localEndpoint: endpointSchema.default(''),
   mcpEnabled: z.boolean().default(false)

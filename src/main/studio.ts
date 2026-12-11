@@ -9,13 +9,14 @@ import { repairPrompt, acceptancePrompt, acceptanceResponse, agentPrompt, analys
 import { mergeAgentInstructions } from '../shared/instructions'
 import { blueprintSchema, projectActionSchema, projectActivitySchema, providerSettingsSchema, type Blueprint, type BranchSuggestion, type BuildRun, type ProviderSettings, type Snapshot } from '../shared/types'
 import { ProjectRunner, verifyProject } from './project'
-import { buildWithRepair, WriteGate } from './repair'
+import { buildWithRepair, defaultRepairAttempts, WriteGate } from './repair'
 
 export const defaultSettings: ProviderSettings = {
   provider: 'local',
   models: { copilot: ['auto', 'claude-sonnet-5.5'], codex: [], claude: ['sonnet'], local: [] },
   selectedModel: { copilot: 'auto', codex: '', claude: 'sonnet', local: '' },
   maxParallelAgents: 3,
+  maxRepairAttempts: defaultRepairAttempts,
   binaryPaths: { copilot: '', codex: '', claude: '', local: '' },
   localEndpoint: '',
   mcpEnabled: false
@@ -348,7 +349,7 @@ export class Studio {
           // Coordinator tasks scaffold and integrate around node work; each node agent's code is checked before it counts as built.
           const summary = task.role === 'agent'
             ? await buildWithRepair({
-              task, prompt, gate, log: append, runAgent: agent,
+              task, prompt, gate, log: append, runAgent: agent, maxRepairs: settings.maxRepairAttempts,
               repairPrompt: (verification, attempt) => repairPrompt(blueprint, task, verification, attempt, run.tasks),
               verify: () => verifyProject({ settings, cwd: run.outputDir, signal, onOutput: append })
             })
