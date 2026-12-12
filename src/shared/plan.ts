@@ -191,6 +191,21 @@ export function planBuild(blueprint: Blueprint): BuildTask[] {
   return [foundation, ...agents, integrate]
 }
 
+/**
+ * Plans a retry of an unfinished run against the current (possibly edited) blueprint. Tasks that finished in the
+ * previous run keep their result and are not run again; failed, skipped, cancelled and newly planned tasks run.
+ * Dependencies always come from the new plan, so a re-run task's dependants wait for it again.
+ */
+export function retryTasks(planned: BuildTask[], previous: BuildTask[]): BuildTask[] {
+  const earlier = new Map(previous.map(item => [item.id, item]))
+  return planned.map(task => {
+    const done = earlier.get(task.id)
+    if (done?.status !== 'done' || done.role !== task.role || done.nodeId !== task.nodeId) return task
+    const { startedAt, finishedAt, attempts, verification } = done
+    return { ...task, status: 'done', startedAt, finishedAt, attempts, verification, log: `Kept from the previous run; not run again.\n\n${done.log}`.slice(-120_000) }
+  })
+}
+
 export function runnableTasks(tasks: BuildTask[]) {
   const status = new Map(tasks.map(item => [item.id, item.status]))
   return tasks.filter(item => item.status === 'waiting' && item.dependsOn.every(dep => (status.get(dep) ?? 'done') === 'done'))
