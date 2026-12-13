@@ -84,6 +84,8 @@ The [Brass & Steam example workflow](examples/README.md) provides a portable, re
 
 Live logs, failures, skipped and cancelled tasks are shown honestly. A node is marked **Built** only when its agent succeeded. With a CLI provider, App Studio then has the agent choose the project's own build and test commands, runs them itself, and sends any failure back to the same node agent as a repair prompt (up to 2 repairs). The node is **Built** only when that check passes; if it still fails, or cannot be run, the task fails with the reason. Checks wait for other agents to stop writing to the shared output folder. Local-model agents cannot run commands, so their check is recorded as skipped, never as passed. The result and attempt count are stored on each task in the run (`verification`, `attempts`) and appear in `studio_get_state`; the Build view does not show them yet.
 
+After a build fails or is stopped, edit the failed nodes and choose **Retry failed tasks** in the Build view (MCP: `build_start` with `retryFailed: true`). App Studio plans from your current mind map, keeps the tasks that finished (their log says "Kept from the previous run") and re-runs failed, skipped, stopped and new tasks. **Rebuild with agents** still runs everything.
+
 ## Model providers
 
 App Studio never stores API keys. Open **Model & agents** (the chip at the top right) to choose a provider and a model you supply:
@@ -168,7 +170,7 @@ Tests and the smoke run use `tests/fixtures/mock-openai.mjs`, a small OpenAI-com
 
 ## Limitations
 
-- Proof of concept: only node agents are checked (not foundation or integration), the repair limit is fixed at 2, and there is no re-planning after a failed agent; failed tasks block their dependants.
+- Proof of concept: only node agents are checked (not foundation or integration), the repair limit is fixed at 2, and failed tasks block their dependants until you retry. **Retry failed tasks** remembers only the last build until App Studio restarts, and keeps a finished task even if you edited its node since.
 - Parallel sub-agents share one output folder and are told to stay in their node's folder; conflicting edits to shared files are possible.
 - Local agents have no shell, so they cannot install packages or run tests.
 - The Copilot CLI flow has been verified with a real subscription. The Codex and Claude Code flags follow their documentation but have not yet been verified on a real install.
