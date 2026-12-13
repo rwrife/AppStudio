@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { z } from 'zod'
 import { ask, detectProviders, providerDefs, runAgent } from './providers'
-import { blockedTasks, blueprintSpec, completeness, isBuildable, planBuild, resourceProblems, resourceState, runnableTasks, slug } from '../shared/plan'
+import { blockedTasks, blueprintSpec, completeness, isBuildable, planBuild, resourceProblems, resourceState, retryTasks, runnableTasks, slug } from '../shared/plan'
 import { repairPrompt, acceptancePrompt, acceptanceResponse, agentPrompt, analysisPrompt, analysisResponse, answerPrompt, answerResponse, branchesPrompt, branchesResponse, extractJson, interviewPrompt, questionsResponse } from '../shared/prompts'
 import { mergeAgentInstructions } from '../shared/instructions'
 import { blueprintSchema, projectActionSchema, projectActivitySchema, providerSettingsSchema, type Blueprint, type BranchSuggestion, type BuildRun, type ProviderSettings, type Snapshot } from '../shared/types'
@@ -269,21 +269,29 @@ export class Studio {
     return blueprint.outputDir || this.defaultOutputDir(blueprint)
   }
 
-  async startBuild(id: unknown) {
+  /** Starts a build. `retryFailed` keeps the last run's finished tasks and re-runs only the ones that did not finish, using the current blueprint. */
+  async startBuild(id: unknown, options: { retryFailed?: boolean } = {}) {
     if (this.project.active) throw new Error('Stop the project action before rebuilding with agents.')
     if (this.starting || this.run?.status === 'running') throw new Error('A build is already running.')
     this.starting = true
     this.emit(true)
-    try { return await this.beginBuild(id) } finally { this.starting = false; this.emit(true) }
+    try { return await this.beginBuild(id, options.retryFailed === true) } finally { this.starting = false; this.emit(true) }
   }
 
-  private async beginBuild(id: unknown) {
+  private async beginBuild(id: unknown, retryFailed: boolean) {
     const blueprint = this.blueprints.get(z.string().parse(id))
     if (!blueprint) throw new Error('Blueprint not found.')
     const problems = resourceProblems(blueprint)
     if (problems.length) throw new Error(problems.map(item => item.message).join('\n'))
-    const tasks = planBuild(blueprint)
     const outputDir = this.outputDirFor(blueprint.id)
+    const previous = this.run
+    if (retryFailed) {
+      if (previous?.blueprintId !== blueprint.id || (previous.status !== 'failed' && previous.status !== 'cancelled'))
+        throw new Error('There is no failed or stopped build of this blueprint to retry. Start a full build instead.')
+      if (previous.outputDir !== outputDir) throw new Error('The output folder changed since the last build. Start a full build instead.')
+    }
+    const tasks = retryFailed ? retryTasks(planBuild(blueprint), previous!.tasks) : planBuild(blueprint)
+    const kept = new Set(tasks.filter(task => task.status === 'done' && task.role === 'agent').map(task => task.nodeId))
     // Keep future builds in the same project even if AI or the user later renames the root.
     blueprint.outputDir = outputDir
     await mkdir(join(outputDir, '.app-studio'), { recursive: true })
@@ -300,7 +308,7 @@ export class Studio {
       id: newId(), blueprintId: blueprint.id, provider: settings.provider, model: settings.selectedModel[settings.provider] ?? '',
       outputDir, startedAt: new Date().toISOString(), status: 'running', tasks, nodeIds: blueprint.nodes.map(node => node.id)
     }
-    for (const node of blueprint.nodes) if (isBuildable(node) || node.kind === 'app') node.status = 'queued'
+    for (const node of blueprint.nodes) if (isBuildable(node) || node.kind === 'app') node.status = kept.has(node.id) ? 'built' : 'queued'
     await this.saveBlueprint(blueprint, true)
     this.abort = new AbortController()
     void this.execute(this.run, blueprint, settings, this.abort.signal)
