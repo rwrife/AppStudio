@@ -52,13 +52,18 @@ export async function isOwnRepository(dir: string) {
   return (await norm(result.stdout.trim())) === (await norm(dir))
 }
 
-/** Makes sure the agent worktree folder is ignored, preserving every existing rule. */
+/** Folders App Studio keeps out of its snapshot commits: agent worktrees and installed dependencies. */
+export const ignoredFolders = [worktreeFolder, 'node_modules']
+
+/** Makes sure agent worktrees and installed dependencies are ignored, preserving every existing rule. */
 export async function ignoreWorktrees(dir: string) {
   const file = join(dir, '.gitignore')
   let current = ''
   try { current = await readFile(file, 'utf8') } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
-  if (current.split(/\r?\n/).some(line => [worktreeFolder, `${worktreeFolder}/`, `/${worktreeFolder}`, `/${worktreeFolder}/`].includes(line.trim()))) return
-  await writeFile(file, `${current}${current && !current.endsWith('\n') ? '\n' : ''}${worktreeFolder}/\n`)
+  const lines = current.split(/\r?\n/).map(line => line.trim())
+  const missing = ignoredFolders.filter(folder => ![folder, `${folder}/`, `/${folder}`, `/${folder}/`].some(rule => lines.includes(rule)))
+  if (!missing.length) return
+  await writeFile(file, `${current}${current && !current.endsWith('\n') ? '\n' : ''}${missing.map(folder => `${folder}/\n`).join('')}`)
 }
 
 /** Commits everything in `dir` as an App Studio snapshot. Returns the resulting HEAD, or the unchanged HEAD when there was nothing to commit. */
@@ -76,8 +81,16 @@ export async function snapshot(dir: string, message: string) {
  */
 export async function prepareBaseline(dir: string) {
   if (!await isOwnRepository(dir)) await must(dir, ['init', '--quiet'])
+  return commitProject(dir, 'App Studio baseline')
+}
+
+/**
+ * Commits the project's main folder. Agents (including the foundation agent) may rewrite .gitignore, so the
+ * ignore rules are restored first: otherwise live worktrees would be committed as embedded repositories.
+ */
+export async function commitProject(dir: string, message: string) {
   await ignoreWorktrees(dir)
-  return snapshot(dir, 'App Studio baseline')
+  return snapshot(dir, message)
 }
 
 export function branchFor(taskId: string) {

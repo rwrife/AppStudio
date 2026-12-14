@@ -20,7 +20,7 @@ const reply = message => ({ id: 'mock', object: 'chat.completion', choices: [{ i
 const call = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } })
 
 /**
- * @param {{ rejectTools?: boolean, thinking?: boolean, analysis?: object, answer?: object, failAnalysis?: boolean, delayAnalysisMs?: number, failAgentFor?: string, delayAgentMs?: number }} [options]
+ * @param {{ rejectTools?: boolean, thinking?: boolean, analysis?: object, answer?: object, failAnalysis?: boolean, delayAnalysisMs?: number, failAgentFor?: string, delayAgentMs?: number, sharedFile?: string }} [options]
  * rejectTools: answer 400 when a request includes `tools`, forcing the file-block fallback.
  * thinking: wrap answers with a <think> block like reasoning models do.
  */
@@ -46,7 +46,7 @@ export async function startMockServer(options = {}) {
       if (options.failAgentFor && user.split('\n')[0].includes(options.failAgentFor))
         return send(503, { error: { message: 'Defining agent unavailable' } })
       const name = `task-${++agentCount}`
-      return send(200, reply({ tool_calls: [call('c1', 'write_file', { path: `${name}/NOTES.md`, content: `# ${name}\n\n${user.split('\n')[0]}\n` })] }))
+      return send(200, reply({ tool_calls: [call('c1', 'write_file', { path: options.sharedFile ?? `${name}/NOTES.md`, content: `# ${name}\n\n${user.split('\n')[0]}\n` })] }))
     }
     if (body.messages[0]?.content?.includes('autonomous software engineer')) {
       const name = `block-${++agentCount}`

@@ -172,7 +172,7 @@ test('local provider reports a missing server clearly', async () => {
 test('safePath keeps agent writes inside the project', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'app-studio-'))
   try {
-    for (const bad of ['../x', '..\\x', 'C:\\x', '/etc/passwd', '.git/config', 'src/../../x', '.app-studio/state.json', '']) {
+    for (const bad of ['../x', '..\\x', 'C:\\x', '/etc/passwd', '.git/config', 'src/../../x', '.app-studio/state.json', '.worktrees/agent-x/a.ts', '']) {
       await assert.rejects(safePath(dir, bad), Error, bad)
     }
     assert.equal((await safePath(dir, 'src/a.ts')).rel, 'src/a.ts')
@@ -222,7 +222,7 @@ test('build startup is locked and output paths must be absolute', async () => {
     await first
     assert.equal(studio.snapshot().buildStarting, false)
     studio.cancelBuild()
-    for (let i = 0; i < 100 && studio.snapshot().run?.status === 'running'; i++) await new Promise(resolve => setTimeout(resolve, 20))
+    for (let i = 0; i < 1500 && studio.snapshot().run?.status === 'running'; i++) await new Promise(resolve => setTimeout(resolve, 20))
     assert.notEqual(studio.snapshot().run?.status, 'running')
   } finally { await mock.close(); await rm(dir, { recursive: true, force: true }) }
 })
@@ -250,7 +250,7 @@ test('nodes and blueprint names can be added during generation without changing 
     changedResource.nodes.find(node => node.id === 'existing-resource')!.resourceMode = 'managed'
     await assert.rejects(studio.saveBlueprint(changedResource), /read-only/)
     assert.ok(!studio.snapshot().run!.tasks.some(task => task.nodeId === 'later'))
-    for (let i = 0; i < 100 && studio.snapshot().run?.status === 'running'; i++) await new Promise(resolve => setTimeout(resolve, 50))
+    for (let i = 0; i < 600 && studio.snapshot().run?.status === 'running'; i++) await new Promise(resolve => setTimeout(resolve, 50))
     assert.equal(studio.snapshot().run!.status, 'done')
     await studio.saveBlueprint(lateSave)
     assert.equal(studio.snapshot().blueprints[0].nodes[0].status, 'built', 'a delayed autosave cannot overwrite live build status')

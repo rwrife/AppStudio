@@ -220,6 +220,8 @@ export interface BuildTask {
   attempts?: number
   /** Latest check of the project after this task's agent. Only `passed` is evidence the code works. */
   verification?: Verification
+  /** Files that clashed when this agent's branch was merged into the project. Its work was not merged. */
+  conflicts?: string[]
 }
 
 export interface BuildRun {
@@ -233,6 +235,11 @@ export interface BuildRun {
   status: 'running' | 'done' | 'failed' | 'cancelled'
   tasks: BuildTask[]
   nodeIds?: string[]
+  /**
+   * worktrees: each node agent works on its own Git branch and worktree, merged back when its work is accepted.
+   * shared: every agent writes to the output folder directly (Git was unavailable). Missing on runs before worktrees.
+   */
+  isolation?: 'worktrees' | 'shared'
 }
 
 export const projectActionSchema = z.enum(['build', 'run'])
