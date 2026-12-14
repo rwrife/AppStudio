@@ -1,0 +1,74 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { Blueprint, MindNode } from '../src/shared/types'
+import { Studio } from '../src/main/studio'
+import { execFileSync } from 'node:child_process'
+import { git } from '../src/main/git'
+import { startMockServer } from './fixtures/mock-openai.mjs'
+
+const node = (id: string, kind: MindNode['kind'], parentId: string | null = 'root'): MindNode => ({
+  id, kind, parentId, title: id, summary: '', questions: [], acceptance: [], status: 'draft', position: { x: 0, y: 0 }
+})
+const branchOf = (taskId: string) => `app-studio/${taskId}`
+const fixture = (): Blueprint => ({
+  id: 'bp', name: 'Worktrees', createdAt: '', updatedAt: '', outputDir: '',
+  nodes: [node('root', 'app', null), node('login', 'feature'), node('profile', 'feature', 'login'), node('help', 'screen')],
+  connections: []
+})
+
+async function build(options: { sharedFile?: string }) {
+  const dir = await mkdtemp(join(tmpdir(), 'app-studio-worktrees-'))
+  const mock = await startMockServer({ ...options, delayAgentMs: 50 })
+  const studio = new Studio(join(dir, 'data'), join(dir, 'docs'))
+  await studio.load()
+  await studio.saveSettings({ ...studio.snapshot().settings, provider: 'local', localEndpoint: mock.url, maxParallelAgents: 2 })
+  await studio.saveBlueprint(fixture())
+  await studio.startBuild('bp')
+  for (let i = 0; i < 500 && studio.snapshot().run?.status === 'running'; i++) await new Promise(resolve => setTimeout(resolve, 20))
+  const run = studio.snapshot().run!
+  // Test-only reads; App Studio's own Git calls go through the safe-argument guard.
+  const out = async (args: string[]) => execFileSync('git', args, { cwd: run.outputDir, encoding: 'utf8' }).trim()
+  const cleanup = async () => { await mock.close(); await rm(dir, { recursive: true, force: true }) }
+  return { run, out, cleanup }
+}
+
+test('each node agent works on its own branch and its work is merged back', async () => {
+  const { run, out, cleanup } = await build({})
+  try {
+    assert.equal(run.status, 'done', run.tasks.map(task => `${task.id}:${task.status}:${task.error ?? ''}`).join('\n'))
+    assert.equal(run.isolation, 'worktrees')
+    const branches = (await out(['branch', '--list', 'app-studio/*', '--format=%(refname:short)'])).split('\n').sort()
+    assert.deepEqual(branches, ['app-studio/agent-help', 'app-studio/agent-login', 'app-studio/agent-profile'])
+    assert.equal((await git(run.outputDir, ['merge-base', '--is-ancestor', 'app-studio/agent-login', 'app-studio/agent-profile'])).code, 0, 'a dependant branches from its merged dependency')
+    for (const branch of branches) assert.equal((await git(run.outputDir, ['merge-base', '--is-ancestor', branch, 'HEAD'])).code, 0, `${branch} is merged`)
+    const notes = (await readdir(run.outputDir)).filter(name => name.startsWith('task-'))
+    assert.equal(notes.length, run.tasks.length, 'every agent\'s files are in the project')
+    assert.deepEqual(await readdir(join(run.outputDir, '.worktrees')), [], 'worktrees are removed once merged')
+    assert.equal(await out(['worktree', 'list', '--porcelain']).then(text => text.split('\n').filter(line => line.startsWith('worktree ')).length), 1)
+    assert.deepEqual([...new Set((await out(['log', '--all', '--format=%an <%ae>|%cn'])).split('\n'))], ['App Studio <app-studio@localhost>|App Studio'])
+    assert.match(await readFile(join(run.outputDir, '.gitignore'), 'utf8'), /^\.worktrees\/$/m)
+    assert.equal(await out(['remote']), '', 'no remotes are added')
+  } finally { await cleanup() }
+})
+
+test('two agents editing the same file: one is merged, the other is reported with its conflicting files', async () => {
+  const { run, out, cleanup } = await build({ sharedFile: 'SHARED.md' })
+  try {
+    assert.equal(run.status, 'failed')
+    const parallel = run.tasks.filter(task => task.id === 'agent-login' || task.id === 'agent-help')
+    const winner = parallel.find(task => task.status === 'done')
+    const loser = parallel.find(task => task.status === 'failed')
+    assert.ok(winner && loser, parallel.map(task => `${task.id}:${task.status}:${task.error ?? ''}`).join('\n'))
+    assert.deepEqual(loser.conflicts, ['SHARED.md'])
+    assert.match(loser.error ?? '', /clash.*SHARED\.md/)
+    assert.equal(winner.conflicts, undefined)
+    assert.equal(await out(['show', `${branchOf(winner.id)}:SHARED.md`]).then(text => text.includes(`] ${winner.nodeId}.`)), true)
+    assert.ok(!(await readFile(join(run.outputDir, 'SHARED.md'), 'utf8')).includes(`] ${loser.nodeId}.`), 'the clashing agent did not overwrite the merged file')
+    assert.equal(await out(['status', '--porcelain', '--untracked-files=no']), '', 'the aborted merge leaves no conflict markers behind')
+    assert.notEqual((await git(run.outputDir, ['merge-base', '--is-ancestor', branchOf(loser.id), 'HEAD'])).code, 0, 'the clashing branch is kept but not merged')
+    assert.equal(run.tasks.find(task => task.id === 'integrate')!.status, 'skipped')
+  } finally { await cleanup() }
+})

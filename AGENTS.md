@@ -32,7 +32,7 @@ If Electron's postinstall was blocked by npm script policy, run `node node_modul
 - Never collect, store or proxy API keys or subscription credentials. Authentication belongs to each CLI's own login flow.
 - Preserve Electron context isolation, sandboxing, deny-by-default navigation/permissions, IPC sender validation and zod validation at every IPC and filesystem boundary.
 - Ask-mode calls (node analysis/naming, answer review, interview, branch suggestions, acceptance criteria) must not grant tools or write access. Only build agents get write access, and only inside the chosen output folder.
-- Local-model agents only get `list_files`, `read_file`, `write_file` and `finish`. Every model-supplied path goes through `safePath` (relative only, no traversal, no `.git`/`.app-studio`, no symlink escapes). Do not add shell or network tools without an explicit design review.
+- Local-model agents only get `list_files`, `read_file`, `write_file` and `finish`. Every model-supplied path goes through `safePath` (relative only, no traversal, no `.git`/`.app-studio`/`.worktrees`, no symlink escapes). Do not add shell or network tools without an explicit design review.
 - The blueprint is the source of truth. Build planning must stay deterministic and acyclic: foundation first, one agent per buildable node, integration last. `ux`, `architecture`, `rule` and `constraint` nodes are instruction-only: write their scoped details, answers and acceptance criteria to the output project's managed `AGENTS.md` section before building, preserving instructions outside that section.
 - Child links use `parentId`; cross-connections use `connections`. A dependency's `sourceId` produces output consumed by `targetId`. Explicit dependencies must never be silently dropped; inferred data/parent ordering yields when it would create a cycle. Similarity provides context without ordering tasks.
 - Resource nodes are shared contracts, not coding tasks. `defines` and `references` point from owner/consumer to resource. A managed resource needs exactly one owner before building; external resources cannot have one. App/Architecture owners and instruction-only references resolve to foundation. Validate and plan with the same derived dependencies; consumers wait for successful owners, and cycles must be rejected. Persist resource contracts in the managed AGENTS.md section.
@@ -40,6 +40,7 @@ If Electron's postinstall was blocked by npm script policy, run `node node_modul
 - Be honest about status. Never show a node or build as built when an agent failed, was skipped or was cancelled, or when an agent wrote no files.
 - Keep blueprints backward compatible with persisted JSON or add an explicit migration.
 - Keep generated apps, user data, logs and build output out of Git.
+- Node agents build in their own worktree of the output project (`src/main/git.ts`) and are merged back only when accepted. A clashing merge is aborted and reported on the task (`conflicts`), never forced. App Studio's own Git commands use fixed arguments, author commits as "App Studio" through environment variables, and never write Git config, add remotes or push.
 
 ## MCP coverage is required
 

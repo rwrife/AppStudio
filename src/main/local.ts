@@ -104,7 +104,7 @@ export async function safePath(root: string, input: unknown) {
   const target = resolve(root, raw)
   const rel = relative(root, target)
   if (rel.startsWith('..') || isAbsolute(rel)) throw new Error(`Path "${raw}" is outside the project.`)
-  if (rel.split(sep).some(part => part === '.git' || part === '.app-studio')) throw new Error(`Path "${raw}" is reserved.`)
+  if (rel.split(sep).some(part => part === '.git' || part === '.app-studio' || part === '.worktrees')) throw new Error(`Path "${raw}" is reserved.`)
   // Walk up to the nearest existing ancestor and make sure symlinks don't lead out of the project.
   const realRoot = await realpath(root)
   let probe = target
@@ -125,7 +125,7 @@ async function runTool(root: string, call: ToolCall, written: Set<string>) {
       case 'list_files': {
         const { path, rel } = await safePath(root, args.path || '.')
         const entries = await readdir(path, { withFileTypes: true })
-        return entries.filter(entry => entry.name !== '.git' && entry.name !== 'node_modules').slice(0, 300).map(entry => `${rel === '.' ? '' : `${rel}/`}${entry.name}${entry.isDirectory() ? '/' : ''}`).join('\n') || '(empty)'
+        return entries.filter(entry => entry.name !== '.git' && entry.name !== '.worktrees' && entry.name !== 'node_modules').slice(0, 300).map(entry => `${rel === '.' ? '' : `${rel}/`}${entry.name}${entry.isDirectory() ? '/' : ''}`).join('\n') || '(empty)'
       }
       case 'read_file': {
         const { path } = await safePath(root, args.path)

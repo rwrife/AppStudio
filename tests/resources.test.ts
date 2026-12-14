@@ -212,12 +212,12 @@ test('real local build orders resource consumers, carries handoffs and skips the
       await studio.saveBlueprint(fixture())
       await studio.startBuild('bp')
       if (outcome === 'cancelled') {
-        for (let i = 0; i < 100 && studio.snapshot().run?.tasks[1].status === 'waiting'; i++)
+        for (let i = 0; i < 1000 && studio.snapshot().run?.tasks[1].status === 'waiting'; i++)
           await new Promise(resolve => setTimeout(resolve, 20))
         assert.equal(studio.snapshot().run?.tasks[1].status, 'running')
         studio.cancelBuild()
       }
-      for (let i = 0; i < 200 && studio.snapshot().run?.status === 'running'; i++)
+      for (let i = 0; i < 1500 && studio.snapshot().run?.status === 'running'; i++)
         await new Promise(resolve => setTimeout(resolve, 20))
       const run = studio.snapshot().run!
       assert.equal(run.status, outcome)

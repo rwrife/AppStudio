@@ -48,7 +48,8 @@ export interface RepairRequest {
   repairPrompt: (verification: Verification, attempt: number) => string
   runAgent: (prompt: string) => Promise<string>
   verify: () => Promise<Verification>
-  gate: WriteGate
+  /** Needed only when agents share one folder. An agent in its own worktree has nothing to wait for. */
+  gate?: WriteGate
   maxRepairs?: number
   log: (text: string) => void
 }
@@ -62,9 +63,9 @@ export async function buildWithRepair({ task, prompt, repairPrompt, runAgent, ve
   for (let attempt = 1; ; attempt++) {
     task.attempts = attempt
     if (attempt > 1) log(`\nRepair attempt ${attempt - 1} of ${maxRepairs}...\n`)
-    const summary = await gate.write(() => runAgent(next))
+    const summary = gate ? await gate.write(() => runAgent(next)) : await runAgent(next)
     log(`\nChecking the project build and tests...\n`)
-    const verification = await gate.exclusive(verify)
+    const verification = gate ? await gate.exclusive(verify) : await verify()
     task.verification = verification
     if (verification.status === 'passed' || verification.status === 'skipped') return summary
     if (verification.status === 'error') throw new Error(verification.detail)

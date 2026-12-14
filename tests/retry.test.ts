@@ -41,7 +41,7 @@ test('retrying a failed build after editing the failed node re-runs only unfinis
   const options: { failAgentFor?: string } = { failAgentFor: '[Feature] login.' }
   const mock = await startMockServer(options)
   const waitForRun = async (studio: Studio) => {
-    for (let i = 0; i < 300 && studio.snapshot().run?.status === 'running'; i++) await new Promise(resolve => setTimeout(resolve, 20))
+    for (let i = 0; i < 1500 && studio.snapshot().run?.status === 'running'; i++) await new Promise(resolve => setTimeout(resolve, 20))
     return studio.snapshot().run!
   }
   const agentPrompts = () => mock.requests.filter(body => body.tools && body.messages.at(-1).role === 'user')
