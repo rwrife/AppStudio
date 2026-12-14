@@ -257,6 +257,15 @@ try {
   assert.equal(result.snapshot.settings.mcpEnabled, true)
   assert.equal(result.snapshot.settings.maxParallelAgents, 2)
   assert.equal(result.snapshot.settings.localEndpoint, mock.url)
+  assert.equal(result.snapshot.settings.maxRepairAttempts, 2, 'repair limit defaults to 2 for settings saved before it existed')
+  await call('settings_update', { patch: { maxRepairAttempts: 6 } }, /./)
+  await call('settings_update', { patch: { maxRepairAttempts: 4 } })
+  assert.equal((await state()).snapshot.settings.maxRepairAttempts, 4)
+  assert.equal(JSON.parse(await readFile(join(data, 'settings.json'), 'utf8')).maxRepairAttempts, 4)
+  await call('desktop_set_view', { settingsOpen: true })
+  await expect(page.locator('#repairs')).toHaveValue('4')
+  await call('desktop_set_view', { settingsOpen: false })
+  await call('settings_update', { patch: { maxRepairAttempts: 2 } })
   // The actual right-side + handle supports repeated click/drag gestures with existing edges.
   const gestureBlueprint = active(await call('blueprint_create', { idea: 'Gesture validation app', analyze: false }))
   const gestureRoot = gestureBlueprint.nodes[0].id

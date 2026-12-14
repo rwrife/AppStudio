@@ -126,6 +126,10 @@ export function SettingsModal({ settings, providers, onClose, onRefresh, onSaved
       <input id="parallel" type="range" min={1} max={6} value={draft.maxParallelAgents} onChange={event => update(next => { next.maxParallelAgents = Number(event.target.value) })} />
       <p className="fine-print">{isLocal ? 'Local servers usually answer one request at a time; extra agents queue on your GPU.' : "Each sub-agent is a separate CLI session and uses your subscription's quota."}</p>
 
+      <label className="field-label" htmlFor="repairs">Repair attempts<span>{draft.maxRepairAttempts === 0 ? 'check only' : `up to ${draft.maxRepairAttempts}`}</span></label>
+      <input id="repairs" type="range" min={0} max={5} value={draft.maxRepairAttempts} onChange={event => update(next => { next.maxRepairAttempts = Number(event.target.value) })} />
+      <p className="fine-print">{isLocal ? 'Local models cannot run commands, so their code is not checked or repaired. This applies to Copilot, Codex and Claude builds.' : "After each node agent, App Studio runs the project's build and tests. A failure goes back to the same agent this many times before the node fails. Each repair uses your subscription's quota."}</p>
+
       <div className="output-section">
         <h3>Local MCP server</h3>
         <label className="checkbox"><input type="checkbox" checked={draft.mcpEnabled} onChange={event => update(next => { next.mcpEnabled = event.target.checked })} />Enable local MCP server</label>

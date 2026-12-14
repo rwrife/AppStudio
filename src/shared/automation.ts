@@ -13,6 +13,7 @@ const settingsPatch = z.object({
   binaryPaths: perProviderPatch(z.string().max(1000)).optional(),
   localEndpoint: endpointSchema.optional(),
   maxParallelAgents: z.number().int().min(1).max(6).optional(),
+  maxRepairAttempts: z.number().int().min(0).max(5).optional(),
   mcpEnabled: z.boolean().optional()
 }).strict()
 const nodePatch = z.object({
@@ -54,7 +55,7 @@ export const desktopCommandSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('desktop_set_view'), tab: z.enum(['map', 'build']).optional(), nodeId: id.optional(), edgeId: z.string().max(128).optional(), taskId: z.string().max(128).optional(), settingsOpen: z.boolean().optional(), discardSettingsEdits: z.boolean().default(false) }).describe('Switch Blueprint/Build tabs, select a node, relationship line (edgeId link-<connectionId> or child-<childNodeId>) or build task/log, or open/close Model & agents. Closing edited settings requires explicit discardSettingsEdits.'),
   z.object({ action: z.literal('map_viewport'), viewport: viewportSchema.optional() }).describe('Pan/zoom the visible map to x/y/zoom, or fit all nodes when viewport is omitted.'),
   z.object({ action: z.literal('desktop_scroll'), panel: z.enum(['workspace', 'inspector', 'center', 'settings', 'log', 'projectLog']), top: z.number().finite().min(0).max(1_000_000) }).describe('Scroll an App Studio panel to a vertical pixel offset, for inspecting off-screen settings, questions, agent logs or project Build/Run logs. Returns actual position and scroll extent.'),
-  z.object({ action: z.literal('settings_update'), patch: settingsPatch }).describe('Save provider, model lists/selection, CLI paths, local endpoint, parallelism or mcpEnabled. Omitted fields and providers are preserved. Close the settings dialog first. Disabling MCP revokes new requests immediately.'),
+  z.object({ action: z.literal('settings_update'), patch: settingsPatch }).describe('Save provider, model lists/selection, CLI paths, local endpoint, parallelism, maxRepairAttempts (0-5 repairs after a failed project check; Local models skip checks) or mcpEnabled. Omitted fields and providers are preserved. Close the settings dialog first. Disabling MCP revokes new requests immediately.'),
   z.object({ action: z.literal('providers_refresh') }).describe('Re-detect provider CLIs and local models and refresh the desktop provider list.'),
   z.object({ action: z.literal('provider_test') }).describe('Test the selected saved provider and model with a real read-only READY request.'),
   z.object({ action: z.literal('build_set_output'), directory: z.string().min(1).max(1000) }).describe('Set an absolute build output directory without a native file-picker dialog.'),

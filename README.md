@@ -99,6 +99,8 @@ App Studio never stores API keys. Open **Model & agents** (the chip at the top r
 
 Prompts are sent to CLIs on stdin only, never as command-line arguments. Naming, analysis, answer review, interview and suggestion calls run without tools; only build agents get write access, and only inside the chosen output folder.
 
+**Repair attempts** (0–5, default 2) sets how many times a failed project check is sent back to the node agent before the node fails; 0 checks the code without repairing it. Each repair is another agent run on your subscription. It has no effect with **Local models**, whose code is never checked. A build uses the value saved when it starts. Agents can change it through `settings_update` with `maxRepairAttempts`.
+
 ### Local models
 
 **Local models** talks to any server that implements the OpenAI chat-completions API. With **Auto-detect** it probes these on `127.0.0.1`:
@@ -168,7 +170,7 @@ Tests and the smoke run use `tests/fixtures/mock-openai.mjs`, a small OpenAI-com
 
 ## Limitations
 
-- Proof of concept: only node agents are checked (not foundation or integration), the repair limit is fixed at 2, and there is no re-planning after a failed agent; failed tasks block their dependants.
+- Proof of concept: only node agents are checked (not foundation or integration), and there is no re-planning after a failed agent; failed tasks block their dependants.
 - Parallel sub-agents share one output folder and are told to stay in their node's folder; conflicting edits to shared files are possible.
 - Local agents have no shell, so they cannot install packages or run tests.
 - The Copilot CLI flow has been verified with a real subscription. The Codex and Claude Code flags follow their documentation but have not yet been verified on a real install.

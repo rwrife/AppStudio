@@ -45,6 +45,20 @@ test('exhausted repairs fail the task with the last check recorded', async () =>
   assert.equal(task.verification?.output, 'c')
 })
 
+test('a repair limit of zero checks the work but never sends it back', async () => {
+  const { task, prompts, run } = harness([check('failed', 'a')], 0)
+  await assert.rejects(run, /Still failing after 0 repair attempts/)
+  assert.deepEqual(prompts, ['build login'])
+  assert.equal(task.attempts, 1)
+})
+
+test('a higher repair limit allows more repairs before failing', async () => {
+  const { task, prompts, run } = harness([check('failed', 'a'), check('failed', 'b'), check('failed', 'c'), check('passed')], 3)
+  assert.equal(await run, 'summary 4')
+  assert.equal(prompts.length, 4)
+  assert.equal(task.attempts, 4)
+})
+
 test('a skipped check is accepted but never recorded as passed; an error fails without repair', async () => {
   const skipped = harness([check('skipped')])
   await skipped.run
