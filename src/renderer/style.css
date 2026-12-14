@@ -407,3 +407,12 @@ footer > span { display: flex; align-items: center; gap: 7px; }
   .provider-grid { grid-template-columns: repeat(2, 1fr); }
   .version { display: none; }
 }
+.task-card .task-check { display: flex; align-items: center; gap: 5px; color: var(--muted); }
+.task-check.passed, .check-strip.passed { color: var(--success); }
+.task-check.failed, .task-check.error, .check-strip.failed, .check-strip.error { color: #ffb4ab; }
+.task-check.repairing, .task-check.skipped, .check-strip.repairing, .check-strip.skipped { color: var(--warning); }
+.check-strip { display: flex; gap: 9px; padding: 9px 14px; border-bottom: 1px solid #2f2424; background: #161010; }
+.check-strip > svg { margin-top: 2px; flex-shrink: 0; }
+.check-strip strong { font-size: 11px; font-weight: 550; }
+.check-strip p { font-size: 10px; color: var(--muted); line-height: 1.6; margin-top: 2px; }
+.check-strip code { display: block; margin-top: 3px; font-family: "Cascadia Mono", Consolas, monospace; font-size: 9.5px; color: var(--text-soft); overflow-wrap: anywhere; }
