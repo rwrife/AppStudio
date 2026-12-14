@@ -192,6 +192,7 @@ test('saved settings migrate from the retired demo provider', () => {
   const migrated = parseSettings({ provider: 'demo', models: { copilot: ['auto'], codex: [], claude: [], demo: [] }, selectedModel: { copilot: 'auto', codex: '', claude: '', demo: '' }, maxParallelAgents: 2, binaryPaths: { copilot: '', codex: '', claude: '', demo: '' } })
   assert.equal(migrated.provider, 'local')
   assert.equal(migrated.maxParallelAgents, 2)
+  assert.equal(migrated.maxRepairAttempts, 2, 'settings saved before the repair limit existed keep the default')
   assert.deepEqual(migrated.models.local, [])
   assert.equal(migrated.selectedModel.copilot, 'auto')
   assert.equal(migrated.localEndpoint, '')
@@ -199,6 +200,10 @@ test('saved settings migrate from the retired demo provider', () => {
   assert.equal(kept.provider, 'copilot', 'one bad field does not reset the rest')
   assert.equal(kept.localEndpoint, '')
   assert.equal(kept.maxParallelAgents, 3)
+  assert.equal(parseSettings({ maxRepairAttempts: 0 }).maxRepairAttempts, 0, 'zero means check without repairing')
+  assert.equal(parseSettings({ maxRepairAttempts: 4 }).maxRepairAttempts, 4)
+  assert.equal(parseSettings({ maxRepairAttempts: 9 }).maxRepairAttempts, 2, 'out-of-range limits fall back to the default')
+  assert.equal(parseSettings({ maxRepairAttempts: 1.5 }).maxRepairAttempts, 2)
   assert.equal(parseSettings(null).provider, 'local')
 })
 
