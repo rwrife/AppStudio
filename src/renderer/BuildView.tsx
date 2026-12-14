@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Ban, Bot, CircleAlert, CircleCheck, CircleSlash, Clock, ExternalLink, FolderOpen, Hammer, LoaderCircle, Play, Settings2, Square, TriangleAlert } from 'lucide-react'
+import { Ban, Bot, CircleAlert, CircleCheck, CircleSlash, Clock, ExternalLink, FolderOpen, Hammer, LoaderCircle, Play, RotateCcw, Settings2, Square, TriangleAlert } from 'lucide-react'
 import { checkSummary, contextKinds, planBuild, resourceProblems, type CheckSummary } from '../shared/plan'
 import { projectIsActive, type Blueprint, type BuildRun, type BuildTask, type MindNode, type ProjectAction, type ProjectActivity, type ProviderInfo, type ProviderSettings } from '../shared/types'
 import { errorText } from './App'
@@ -128,9 +128,11 @@ export function BuildPanel({ blueprint, run, settings, provider, gaps, disabled,
   const canStart = !disabled && !projectBusy && !running && !busyElsewhere && !starting && !!provider?.installed && (!gaps.length || allowGaps) && !problems.length
   const canExecute = hasOutput && !disabled && !projectBusy && !running && !busyElsewhere && !starting && settings.provider !== 'local' && !!provider?.installed
 
-  async function start() {
+  const canRetry = mine?.status === 'failed' || mine?.status === 'cancelled'
+
+  async function start(retryFailed = false) {
     setStarting(true); onError(undefined)
-    try { await window.studio.startBuild(blueprint!.id) } catch (reason) { onError(errorText(reason)) } finally { setStarting(false) }
+    try { await window.studio.startBuild(blueprint!.id, { retryFailed }) } catch (reason) { onError(errorText(reason)) } finally { setStarting(false) }
   }
 
   return <div>
@@ -185,16 +187,20 @@ export function BuildPanel({ blueprint, run, settings, provider, gaps, disabled,
       <LoaderCircle size={16} className="spin" />
       <div><strong>BUILDING</strong><p>{done} of {tasks.length} tasks done · {tasks.filter(task => task.status === 'running').length} running</p><div className="progress-track"><span style={{ width: `${tasks.length ? (100 * done) / tasks.length : 0}%` }} /></div></div>
       <button onClick={() => void window.studio.cancelBuild()}><Square size={11} />Stop</button>
-    </div> : <button className={`${hasOutput ? 'secondary' : 'primary'} full`} disabled={!canStart} onClick={() => void start()}>
-      {starting ? <LoaderCircle size={15} className="spin" /> : <Play size={15} />}{mine || hasOutput ? 'Rebuild with agents' : 'Start build'}
-    </button>}
+    </div> : <>
+      {canRetry && <button className="secondary full" disabled={!canStart} onClick={() => void start(true)}><RotateCcw size={15} />Retry failed tasks</button>}
+      <button className={`${hasOutput ? 'secondary' : 'primary'} full${canRetry ? ' spaced' : ''}`} disabled={!canStart} onClick={() => void start()}>
+        {starting ? <LoaderCircle size={15} className="spin" /> : <Play size={15} />}{mine || hasOutput ? 'Rebuild with agents' : 'Start build'}
+      </button>
+    </>}
+    {canRetry && <p className="fine-print">Retry failed tasks keeps tasks that finished and re-runs the rest with your current mind map, so edit failed nodes first. Rebuild with agents runs everything again.</p>}
     {busyElsewhere && <p className="fine-print">Another blueprint is building. Wait for it to finish or stop it.</p>}
     {settings.provider !== 'local' && <p className="fine-print">Agents may create files and run commands (for example npm install) inside the output folder without asking. Review the result before running it elsewhere.</p>}
     {settings.provider === 'local' && <p className="fine-print">Local agents can list, read and write files inside the output folder only. They cannot run commands, so install dependencies and run tests yourself.</p>}
 
     {mine && !running && <div className={`banner ${mine.status === 'done' ? 'success' : 'error'}`}>
       {mine.status === 'done' ? <CircleCheck size={14} /> : <CircleAlert size={14} />}
-      <span>{mine.status === 'done' ? `All ${tasks.length} tasks finished. Check BUILD_REPORT.md for how each node meets its criteria.` : `Build ${mine.status}: ${tasks.filter(task => task.status === 'failed').length} failed, ${tasks.filter(task => ['skipped', 'cancelled'].includes(task.status)).length} not run.`}</span>
+      <span>{mine.status === 'done' ? `All ${tasks.length} tasks finished. Check BUILD_REPORT.md for how each node meets its criteria.` : `Build ${mine.status}: ${tasks.filter(task => task.status === 'failed').length} failed, ${tasks.filter(task => ['skipped', 'cancelled'].includes(task.status)).length} not run. ${mine.status === 'failed' ? 'Edit the failed nodes, then retry.' : 'Retry to continue where it stopped.'}`}</span>
     </div>}
     <button className="secondary full spaced" onClick={() => window.studio.revealOutput(blueprint.id).catch(reason => onError(errorText(reason)))}><FolderOpen size={14} />Open output folder</button>
   </div>

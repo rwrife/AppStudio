@@ -135,7 +135,7 @@ if (ownsWorkspace) app.whenReady().then(async () => {
     await studio.setOutputDir(key, result.filePaths[0])
     return result.filePaths[0]
   })
-  handle('build:start', (id: unknown) => studio.startBuild(blueprintId.parse(id)))
+  handle('build:start', (id: unknown, options: unknown) => studio.startBuild(blueprintId.parse(id), z.object({ retryFailed: z.boolean().optional() }).strict().optional().parse(options)))
   handle('build:set-output', (id: unknown, directory: unknown) => studio.setOutputDir(blueprintId.parse(id), z.string().parse(directory)))
   handle('build:cancel', () => studio.cancelBuild())
   studio.project.onReady = url => shell.openExternal(url)

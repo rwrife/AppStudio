@@ -364,6 +364,18 @@ try {
   await call('build_cancel')
   await expect.poll(async () => (await state()).snapshot.run.status).not.toBe('running')
   options.delayAgentMs = 0
+  const stopped = (await state()).snapshot.run
+  const finishedBeforeStop = stopped.tasks.filter(task => task.status === 'done').map(task => task.id)
+  await call('desktop_set_view', { tab: 'build' })
+  await expect(page.getByRole('button', { name: 'Retry failed tasks', exact: true })).toBeVisible()
+  await call('build_start', { allowGaps: true, retryFailed: true })
+  await expect.poll(async () => (await state()).snapshot.run.status, { timeout: 60_000 }).toBe('done')
+  const retried = (await state()).snapshot.run
+  assert.notEqual(retried.id, stopped.id)
+  for (const id of finishedBeforeStop) assert.match(retried.tasks.find(task => task.id === id).log, /^Kept from the previous run/, `${id} is not run again`)
+  await expect(page.getByRole('button', { name: 'Retry failed tasks', exact: true })).toHaveCount(0)
+  await call('build_start', { allowGaps: true, retryFailed: true }, /no failed or stopped build/)
+  await call('desktop_dismiss_error')
   await call('build_start', { allowGaps: true })
   await expect.poll(async () => (await state()).snapshot.run.status, { timeout: 60_000 }).toBe('done')
   await call('desktop_set_view', { tab: 'build', taskId: 'foundation' })

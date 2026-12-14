@@ -291,7 +291,8 @@ export interface StudioApi {
   draftAcceptance(blueprint: Blueprint, nodeId: string): Promise<string[]>
   testProvider(): Promise<string>
   chooseOutputDir(blueprintId: string): Promise<string | undefined>
-  startBuild(blueprintId: string): Promise<BuildRun>
+  /** `retryFailed` keeps the last failed or stopped run's finished tasks and re-runs the rest from the current blueprint. */
+  startBuild(blueprintId: string, options?: { retryFailed?: boolean }): Promise<BuildRun>
   cancelBuild(): Promise<void>
   revealOutput(blueprintId: string): Promise<void>
   startProject(blueprintId: string, action: ProjectAction): Promise<ProjectActivity>

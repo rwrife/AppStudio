@@ -504,7 +504,7 @@ export function App() {
           const available = await window.studio.providers()
           setProviders(available)
           if (!available.find(provider => provider.id === state.settings.provider)?.installed) throw new Error('The selected provider is not available.')
-          result = await window.studio.startBuild(blueprint.id)
+          result = await window.studio.startBuild(blueprint.id, { retryFailed: command.retryFailed })
           setTab('build')
           break
         }
