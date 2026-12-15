@@ -394,7 +394,7 @@ export class Studio {
           task.status = 'done'
           if (task.role === 'agent') await this.setNodeStatus(run.blueprintId, task.nodeId, 'built')
         } catch (error) {
-          task.status = signal.aborted ? 'cancelled' : 'failed'
+          task.status = signal.aborted ? 'cancelled' : task.conflicts?.length ? 'conflict' : 'failed'
           task.error = error instanceof Error ? error.message : String(error)
           if (task.role === 'agent') await this.setNodeStatus(run.blueprintId, task.nodeId, 'failed')
         } finally {

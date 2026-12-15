@@ -1,4 +1,4 @@
-import { blueprintSchema, buildDependencies, contextKinds, executionTaskId, isCodeNode, resourceOwner, type Blueprint, type BuildTask, type MindNode, type NodeConnection, type NodeKind, type Verification } from './types'
+import { blueprintSchema, buildDependencies, contextKinds, executionTaskId, isCodeNode, resourceOwner, type Blueprint, type BuildRun, type BuildTask, type MindNode, type NodeConnection, type NodeKind, type Verification } from './types'
 
 export const kindLabels: Record<NodeKind, string> = {
   app: 'App', unspecified: 'Auto-detect', feature: 'Feature', screen: 'Screen', data: 'Data', integration: 'Integration', resource: 'Resource',
@@ -211,10 +211,23 @@ export function runnableTasks(tasks: BuildTask[]) {
   return tasks.filter(item => item.status === 'waiting' && item.dependsOn.every(dep => (status.get(dep) ?? 'done') === 'done'))
 }
 
-/** Tasks whose dependencies failed or were cancelled can never run. */
+/** Tasks whose dependencies failed, clashed or were cancelled can never run. */
 export function blockedTasks(tasks: BuildTask[]) {
   const status = new Map(tasks.map(item => [item.id, item.status]))
-  return tasks.filter(item => item.status === 'waiting' && item.dependsOn.some(dep => ['failed', 'cancelled', 'skipped'].includes(status.get(dep) ?? '')))
+  return tasks.filter(item => item.status === 'waiting' && item.dependsOn.some(dep => ['failed', 'conflict', 'cancelled', 'skipped'].includes(status.get(dep) ?? '')))
+}
+
+/** One line for a finished run, counting failures and merge conflicts separately. */
+export function runOutcome(run: Pick<BuildRun, 'status' | 'tasks'>) {
+  const count = (...statuses: BuildTask['status'][]) => run.tasks.filter(task => statuses.includes(task.status)).length
+  if (run.status === 'done') return `All ${run.tasks.length} tasks finished. Check BUILD_REPORT.md for how each node meets its criteria.`
+  const failed = count('failed'), clashed = count('conflict'), notRun = count('skipped', 'cancelled')
+  const parts = [`${failed} failed`, ...(clashed ? [`${clashed} with merge conflicts`] : []), `${notRun} not run`]
+  const next = run.status !== 'failed' ? 'Retry to continue where it stopped.'
+    : clashed && !failed ? 'Retry to re-run the clashing nodes on top of the merged project.'
+      : clashed ? 'Edit the failed nodes, then retry; clashing nodes re-run on top of the merged project.'
+        : 'Edit the failed nodes, then retry.'
+  return `Build ${run.status}: ${parts.join(', ')}. ${next}`
 }
 
 export interface CheckSummary { status: Verification['status'] | 'repairing'; label: string; detail: string; commands: string[] }

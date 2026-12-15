@@ -7,6 +7,7 @@ import type { Blueprint, MindNode } from '../src/shared/types'
 import { Studio } from '../src/main/studio'
 import { execFileSync } from 'node:child_process'
 import { git } from '../src/main/git'
+import { runOutcome } from '../src/shared/plan'
 import { startMockServer } from './fixtures/mock-openai.mjs'
 
 const node = (id: string, kind: MindNode['kind'], parentId: string | null = 'root'): MindNode => ({
@@ -60,7 +61,7 @@ test('two agents editing the same file: one is merged, the other is reported wit
     assert.equal(run.status, 'failed')
     const parallel = run.tasks.filter(task => task.id === 'agent-login' || task.id === 'agent-help')
     const winner = parallel.find(task => task.status === 'done')
-    const loser = parallel.find(task => task.status === 'failed')
+    const loser = parallel.find(task => task.status === 'conflict')
     assert.ok(winner && loser, parallel.map(task => `${task.id}:${task.status}:${task.error ?? ''}`).join('\n'))
     assert.deepEqual(loser.conflicts, ['SHARED.md'])
     assert.match(loser.error ?? '', /clash.*SHARED\.md/)
@@ -70,5 +71,7 @@ test('two agents editing the same file: one is merged, the other is reported wit
     assert.equal(await out(['status', '--porcelain', '--untracked-files=no']), '', 'the aborted merge leaves no conflict markers behind')
     assert.notEqual((await git(run.outputDir, ['merge-base', '--is-ancestor', branchOf(loser.id), 'HEAD'])).code, 0, 'the clashing branch is kept but not merged')
     assert.equal(run.tasks.find(task => task.id === 'integrate')!.status, 'skipped')
+    assert.ok(!run.tasks.some(task => task.status === 'failed'), 'a clash is reported as a conflict, not a plain failure')
+    assert.match(runOutcome(run), /^Build failed: 0 failed, 1 with merge conflicts, 1 not run\. Retry to re-run the clashing nodes/)
   } finally { await cleanup() }
 })

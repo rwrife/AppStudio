@@ -384,6 +384,24 @@ try {
   assert.equal((await state()).snapshot.run.tasks.every(task => task.status === 'done' && task.log.length > 0), true)
   assert.ok((await state()).snapshot.run.tasks.some(task => task.nodeId === duringBuild && task.status === 'done'))
 
+  // Two parallel agents writing the same file: the clash is a distinct Merge conflict state, never an overwrite.
+  options.sharedFile = 'SHARED.md'
+  await call('settings_update', { patch: { maxParallelAgents: 3 } })
+  await call('build_start', { allowGaps: true })
+  await expect.poll(async () => (await state()).snapshot.run.status, { timeout: 60_000 }).toBe('failed')
+  const clashed = (await state()).snapshot.run.tasks.find(task => task.status === 'conflict')
+  assert.ok(clashed, 'a parallel clash is reported as a conflict')
+  assert.deepEqual(clashed.conflicts, ['SHARED.md'])
+  await call('desktop_set_view', { tab: 'build', taskId: clashed.id })
+  await expect(page.locator('.task-card.conflict').first()).toContainText('Merge conflict')
+  await expect(page.locator('.check-strip.conflict')).toContainText('Merge conflict · not merged')
+  await expect(page.getByRole('list', { name: 'Conflicting files' })).toContainText('SHARED.md')
+  await expect(page.locator('.banner.error')).toContainText('with merge conflicts')
+  options.sharedFile = undefined
+  await call('settings_update', { patch: { maxParallelAgents: 1 } })
+  await call('build_start', { allowGaps: true, retryFailed: true })
+  await expect.poll(async () => (await state()).snapshot.run.status, { timeout: 60_000 }).toBe('done')
+
   // AI is a deterministic CLI fixture, but compilation, HTTP serving and process-tree
   // cancellation below are real OS processes driven through the production path.
   await call('project_build', {}, /CLI provider/)
