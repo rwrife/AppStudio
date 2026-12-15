@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Ban, Bot, CircleAlert, CircleCheck, CircleSlash, Clock, ExternalLink, FolderOpen, Hammer, LoaderCircle, Play, RotateCcw, Settings2, Square, TriangleAlert } from 'lucide-react'
-import { checkSummary, contextKinds, planBuild, resourceProblems, type CheckSummary } from '../shared/plan'
+import { Ban, Bot, CircleAlert, GitMerge, CircleCheck, CircleSlash, Clock, ExternalLink, FolderOpen, Hammer, LoaderCircle, Play, RotateCcw, Settings2, Square, TriangleAlert } from 'lucide-react'
+import { checkSummary, contextKinds, planBuild, resourceProblems, runOutcome, type CheckSummary } from '../shared/plan'
 import { projectIsActive, type Blueprint, type BuildRun, type BuildTask, type MindNode, type ProjectAction, type ProjectActivity, type ProviderInfo, type ProviderSettings } from '../shared/types'
 import { errorText } from './App'
 
 const taskIcons: Record<BuildTask['status'], ReactNode> = {
   waiting: <Clock size={14} />, running: <LoaderCircle size={14} className="spin" />, done: <CircleCheck size={14} />,
-  failed: <CircleAlert size={14} />, cancelled: <Ban size={14} />, skipped: <Ban size={14} />
+  failed: <CircleAlert size={14} />, conflict: <GitMerge size={14} />, cancelled: <Ban size={14} />, skipped: <Ban size={14} />
 }
 const checkIcons: Record<CheckSummary['status'], ReactNode> = {
   passed: <CircleCheck size={11} />, failed: <CircleAlert size={11} />, error: <TriangleAlert size={11} />,
@@ -19,7 +19,7 @@ function CheckLine({ task }: { task: BuildTask }) {
   return <small className={`task-check ${check.status}`}>{checkIcons[check.status]}{check.label}</small>
 }
 
-const taskLabels: Record<BuildTask['status'], string> = { waiting: 'Waiting', running: 'Running', done: 'Done', failed: 'Failed', cancelled: 'Cancelled', skipped: 'Skipped' }
+const taskLabels: Record<BuildTask['status'], string> = { waiting: 'Waiting', running: 'Running', done: 'Done', failed: 'Failed', conflict: 'Merge conflict', cancelled: 'Cancelled', skipped: 'Skipped' }
 
 function duration(task: BuildTask) {
   if (!task.startedAt) return ''
@@ -29,7 +29,7 @@ function duration(task: BuildTask) {
 
 export function BuildCenter({ blueprint, run, projectActivity, selectedId, onSelect }: { blueprint?: Blueprint; run?: BuildRun; projectActivity?: ProjectActivity; selectedId?: string; onSelect: (id: string) => void }) {
   const tasks = useMemo(() => run?.tasks ?? (blueprint ? planBuild(blueprint) : []), [run, blueprint])
-  const selected = tasks.find(task => task.id === selectedId) ?? tasks.find(task => task.status === 'running') ?? tasks.find(task => task.status === 'failed') ?? tasks[0]
+  const selected = tasks.find(task => task.id === selectedId) ?? tasks.find(task => task.status === 'running') ?? tasks.find(task => task.status === 'failed' || task.status === 'conflict') ?? tasks[0]
   const logRef = useRef<HTMLPreElement>(null)
   useEffect(() => { const log = logRef.current; if (log) log.scrollTop = log.scrollHeight }, [selected?.log])
   const phases = [
@@ -58,6 +58,7 @@ export function BuildCenter({ blueprint, run, projectActivity, selectedId, onSel
               <strong>{task.title}</strong>
               <small>{task.dependsOn.length ? `after ${task.dependsOn.map(titleOf).slice(0, 3).join(', ')}${task.dependsOn.length > 3 ? ` +${task.dependsOn.length - 3}` : ''}` : 'starts first'}</small>
               <CheckLine task={task} />
+              {task.status === 'conflict' && !!task.conflicts?.length && <small className="task-conflict"><GitMerge size={11} />Clashes in {task.conflicts.length === 1 ? task.conflicts[0] : `${task.conflicts.length} files`}</small>}
               {task.startedAt && <small className="task-time">{duration(task)}</small>}
             </button>)}
             {!phase.items.length && <p className="fine-print">No buildable nodes yet — add features, screens, data or integrations.</p>}
@@ -74,6 +75,11 @@ export function BuildCenter({ blueprint, run, projectActivity, selectedId, onSel
               {check.commands.length > 0 && <code>{check.commands.join(' → ')}</code>}</div>
           </div>
         })()}
+        {selected.status === 'conflict' && !!selected.conflicts?.length && <div className="check-strip conflict" role="status">
+          <GitMerge size={11} />
+          <div><strong>Merge conflict · not merged</strong><p>This node's agent finished, but its changes clash with work already merged into the project, so App Studio did not merge them. Its branch is kept for review. Retry re-runs this node on top of the merged project.</p>
+            <ul className="conflict-files" aria-label="Conflicting files">{selected.conflicts.map(file => <li key={file}><code>{file}</code></li>)}</ul></div>
+        </div>}
         <pre ref={logRef}>{selected.log || selected.error || (run ? 'Waiting to start…' : 'Output appears here once the build starts.')}{selected.error && selected.log ? `\n\n${selected.error}` : ''}</pre>
       </div>}
     </>}
@@ -200,7 +206,7 @@ export function BuildPanel({ blueprint, run, settings, provider, gaps, disabled,
 
     {mine && !running && <div className={`banner ${mine.status === 'done' ? 'success' : 'error'}`}>
       {mine.status === 'done' ? <CircleCheck size={14} /> : <CircleAlert size={14} />}
-      <span>{mine.status === 'done' ? `All ${tasks.length} tasks finished. Check BUILD_REPORT.md for how each node meets its criteria.` : `Build ${mine.status}: ${tasks.filter(task => task.status === 'failed').length} failed, ${tasks.filter(task => ['skipped', 'cancelled'].includes(task.status)).length} not run. ${mine.status === 'failed' ? 'Edit the failed nodes, then retry.' : 'Retry to continue where it stopped.'}`}</span>
+      <span>{runOutcome(mine)}</span>
     </div>}
     <button className="secondary full spaced" onClick={() => window.studio.revealOutput(blueprint.id).catch(reason => onError(errorText(reason)))}><FolderOpen size={14} />Open output folder</button>
   </div>

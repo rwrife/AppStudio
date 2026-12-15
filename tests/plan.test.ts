@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { blockedTasks, blueprintSpec, completeness, defaultConnection, planBuild, runnableTasks } from '../src/shared/plan'
+import { blockedTasks, blueprintSpec, completeness, defaultConnection, planBuild, runOutcome, runnableTasks } from '../src/shared/plan'
 import { tidyLayout } from '../src/shared/layout'
 import { blueprintSchema, type Blueprint, type MindNode } from '../src/shared/types'
 
@@ -52,6 +52,22 @@ test('tasks depending on a failed task become blocked', () => {
   tasks[0].status = 'done'
   tasks.find(task => task.id === 'agent-a')!.status = 'failed'
   assert.deepEqual(blockedTasks(tasks).map(task => task.id), ['agent-b', 'integrate'])
+})
+
+test('tasks depending on a merge-conflict task become blocked, and the outcome counts conflicts separately', () => {
+  const tasks = planBuild(blueprint([node('root', null, 'app'), node('a', 'root', 'feature'), node('b', 'a', 'screen'), node('c', 'root', 'feature')]))
+  tasks[0].status = 'done'
+  Object.assign(tasks.find(task => task.id === 'agent-a')!, { status: 'conflict', conflicts: ['src/app.ts'] })
+  assert.deepEqual(blockedTasks(tasks).map(task => task.id), ['agent-b', 'integrate'])
+  for (const task of blockedTasks(tasks)) task.status = 'skipped'
+  tasks.find(task => task.id === 'agent-c')!.status = 'done'
+  assert.equal(runOutcome({ status: 'failed', tasks }), 'Build failed: 0 failed, 1 with merge conflicts, 2 not run. Retry to re-run the clashing nodes on top of the merged project.')
+  tasks.find(task => task.id === 'agent-c')!.status = 'failed'
+  assert.match(runOutcome({ status: 'failed', tasks }), /^Build failed: 1 failed, 1 with merge conflicts, 2 not run\. Edit the failed nodes, then retry; clashing/)
+  Object.assign(tasks.find(task => task.id === 'agent-a')!, { status: 'failed', conflicts: undefined })
+  assert.equal(runOutcome({ status: 'failed', tasks }), 'Build failed: 2 failed, 2 not run. Edit the failed nodes, then retry.')
+  assert.equal(runOutcome({ status: 'cancelled', tasks }), 'Build cancelled: 2 failed, 2 not run. Retry to continue where it stopped.')
+  assert.match(runOutcome({ status: 'done', tasks }), /^All 5 tasks finished/)
 })
 
 test('completeness requires every question answered and acceptance criteria', () => {

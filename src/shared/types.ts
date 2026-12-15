@@ -202,7 +202,8 @@ export interface NodeAnalysisResult extends InterviewResult { kind: NodeKind; ti
 export interface BranchSuggestion { kind: NodeKind; title: string; summary: string }
 export interface AnswerResult extends InterviewResult { branches: BranchSuggestion[] }
 
-export const buildTaskStatuses = ['waiting', 'running', 'done', 'failed', 'cancelled', 'skipped'] as const
+/** `conflict`: the agent finished, but its branch clashed with work already merged, so its changes were not merged (see `conflicts`). */
+export const buildTaskStatuses = ['waiting', 'running', 'done', 'failed', 'conflict', 'cancelled', 'skipped'] as const
 export type BuildTaskStatus = typeof buildTaskStatuses[number]
 
 export interface BuildTask {
@@ -220,7 +221,7 @@ export interface BuildTask {
   attempts?: number
   /** Latest check of the project after this task's agent. Only `passed` is evidence the code works. */
   verification?: Verification
-  /** Files that clashed when this agent's branch was merged into the project. Its work was not merged. */
+  /** Files that clashed when this agent's branch was merged into the project. Set with status `conflict`; its work was not merged. */
   conflicts?: string[]
 }
 
