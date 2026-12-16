@@ -20,9 +20,10 @@ const reply = message => ({ id: 'mock', object: 'chat.completion', choices: [{ i
 const call = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } })
 
 /**
- * @param {{ rejectTools?: boolean, thinking?: boolean, analysis?: object, answer?: object, failAnalysis?: boolean, delayAnalysisMs?: number, failAgentFor?: string, delayAgentMs?: number, sharedFile?: string }} [options]
+ * @param {{ rejectTools?: boolean, thinking?: boolean, analysis?: object, answer?: object, failAnalysis?: boolean, delayAnalysisMs?: number, failAgentFor?: string, delayAgentMs?: number, sharedFile?: string, unresolvedConflicts?: boolean }} [options]
  * rejectTools: answer 400 when a request includes `tools`, forcing the file-block fallback.
  * thinking: wrap answers with a <think> block like reasoning models do.
+ * unresolvedConflicts: answer merge-conflict prompts by writing the shared file with conflict markers still in it.
  */
 export async function startMockServer(options = {}) {
   const requests = []
@@ -45,6 +46,8 @@ export async function startMockServer(options = {}) {
       if (last.role === 'tool') return send(200, reply({ tool_calls: [call('c2', 'finish', { summary: 'Wrote implementation notes.' })] }))
       if (options.failAgentFor && user.split('\n')[0].includes(options.failAgentFor))
         return send(503, { error: { message: 'Defining agent unavailable' } })
+      if (options.unresolvedConflicts && user.startsWith('Merge conflict'))
+        return send(200, reply({ tool_calls: [call('c1', 'write_file', { path: options.sharedFile ?? 'SHARED.md', content: '<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> theirs\n' })] }))
       const name = `task-${++agentCount}`
       return send(200, reply({ tool_calls: [call('c1', 'write_file', { path: options.sharedFile ?? `${name}/NOTES.md`, content: `# ${name}\n\n${user.split('\n')[0]}\n` })] }))
     }

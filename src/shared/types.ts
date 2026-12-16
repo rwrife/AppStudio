@@ -223,6 +223,8 @@ export interface BuildTask {
   verification?: Verification
   /** Files that clashed when this agent's branch was merged into the project. Set with status `conflict`; its work was not merged. */
   conflicts?: string[]
+  /** Files that clashed on merge and that this node's agent resolved in its own worktree before its work was merged. */
+  resolvedConflicts?: string[]
 }
 
 export interface BuildRun {

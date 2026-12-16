@@ -4,7 +4,7 @@
 
 App Studio is a mind-map driven AI app builder. A user describes an app idea, shapes it into a mind map where every node is one detail of the application (a feature, screen, data model, integration, rule or constraint), answers AI-generated questions for each node, and then lets a coordinator agent run one sub-agent per buildable node to generate the app.
 
-The current product is a local Electron proof of concept. AI work runs through the CLI of a subscription the user already has — GitHub Copilot CLI, OpenAI Codex CLI or Claude Code — with the user choosing the model ID — or through **Local models**: any OpenAI-compatible server on the user's machine or network (LM Studio, Ollama, llama.cpp, or vLLM on Linux/WSL). Node agents' code is checked with the project's own build/test commands and failures are sent back for repair (`src/main/repair.ts`); treat broader capabilities (re-planning, deployment, merge conflict resolution between agents) as goals, not shipped features.
+The current product is a local Electron proof of concept. AI work runs through the CLI of a subscription the user already has — GitHub Copilot CLI, OpenAI Codex CLI or Claude Code — with the user choosing the model ID — or through **Local models**: any OpenAI-compatible server on the user's machine or network (LM Studio, Ollama, llama.cpp, or vLLM on Linux/WSL). Node agents' code is checked with the project's own build/test commands and failures are sent back for repair (`src/main/repair.ts`); a node agent whose branch clashes on merge resolves the conflict in its own worktree (`conflictPrompt`). Treat broader capabilities (re-planning, deployment) as goals, not shipped features.
 
 ## Repository layout
 
@@ -40,7 +40,7 @@ If Electron's postinstall was blocked by npm script policy, run `node node_modul
 - Be honest about status. Never show a node or build as built when an agent failed, was skipped or was cancelled, or when an agent wrote no files.
 - Keep blueprints backward compatible with persisted JSON or add an explicit migration.
 - Keep generated apps, user data, logs and build output out of Git.
-- Node agents build in their own worktree of the output project (`src/main/git.ts`) and are merged back only when accepted. A clashing merge is aborted and reported on the task (`conflicts`), never forced. App Studio's own Git commands use fixed arguments, author commits as "App Studio" through environment variables, and never write Git config, add remotes or push.
+- Node agents build in their own worktree of the output project (`src/main/git.ts`) and are merged back only when accepted. A clashing merge is aborted, never forced: the node's agent resolves it in its own worktree, and the work is merged only when no conflict markers remain and the project check accepts it. Unresolved clashes are reported on the task (`status: 'conflict'`, `conflicts`). App Studio's own Git commands use fixed arguments, author commits as "App Studio" through environment variables, and never write Git config, add remotes or push.
 
 ## MCP coverage is required
 

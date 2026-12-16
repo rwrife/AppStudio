@@ -237,6 +237,17 @@ export function agentPrompt(blueprint: Blueprint, task: BuildTask, completedTask
 }
 
 /** Sends a failed project check back to the same node agent, with its original spec, so it can fix its own work. */
+/** Sent to a node agent whose branch clashed with already-merged work, while the merge is in progress in its worktree. */
+export function conflictPrompt(blueprint: Blueprint, task: BuildTask, files: string[], completedTasks: BuildTask[] = []) {
+  return [
+    'Merge conflict: your work on this node clashes with work other agents already merged into the project. App Studio has started merging the project into your branch, and Git left conflict markers (<<<<<<<, =======, >>>>>>>) in these files:',
+    files.map(file => `- ${file}`).join('\n'),
+    'Resolve every conflict by editing those files. Keep the intent of both sides, so that this node and the nodes already merged all still meet their summaries, decisions and acceptance criteria in the blueprint below. Do not simply discard either side, and remove every conflict marker.',
+    'Do not run Git commands (no commit, merge, reset, checkout or stash). App Studio checks that no markers remain, commits the merge itself and checks the project again. If a conflict cannot be resolved without breaking one side, leave its markers in place and say so in your summary.',
+    '', 'Original task:', agentPrompt(blueprint, task, completedTasks)
+  ].join('\n')
+}
+
 export function repairPrompt(blueprint: Blueprint, task: BuildTask, verification: Verification, attempt: number, completedTasks: BuildTask[] = []) {
   return [
     `Your previous work on this task did not pass App Studio's project check (repair attempt ${attempt}). Fix the code so the project builds and its tests pass.`,

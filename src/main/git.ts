@@ -132,3 +132,47 @@ export async function mergeBranches(dir: string, branches: string[]): Promise<Me
   }
   return outcome
 }
+
+async function unmergedFiles(dir: string) {
+  return (await git(dir, ['diff', '--name-only', '--diff-filter=U'])).stdout.split(/\r?\n/).filter(Boolean)
+}
+
+/**
+ * Merges `ref` (the project as merged so far) into a task's worktree. A clean merge is committed. A clash is left
+ * in progress, with Git's conflict markers in the files, so the node's agent can resolve it. Returns the conflicting files.
+ */
+export async function startMerge(worktree: string, ref: string) {
+  const result = await git(worktree, ['merge', '--no-ff', '--no-edit', '--no-verify', ref])
+  if (result.code === 0) return []
+  const files = await unmergedFiles(worktree)
+  if (files.length) return files
+  await git(worktree, ['merge', '--abort'])
+  throw new Error(`git merge failed: ${(result.stderr || result.stdout).trim().slice(0, 2000)}`)
+}
+
+/** A conflict hunk Git writes: an opening and a closing marker line. */
+const conflictMarkers = /^<{7}(\s|$)[\s\S]*^>{7}(\s|$)/m
+
+/**
+ * Commits an in-progress merge once every conflicting file is free of conflict markers (a deleted file counts as
+ * resolved). Returns the files that still contain markers, leaving the merge in progress; an empty list means committed.
+ */
+export async function finishMerge(worktree: string, files: string[]) {
+  const remaining: string[] = []
+  for (const file of files) {
+    let content = ''
+    try { content = await readFile(join(worktree, file), 'utf8') } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
+    if (conflictMarkers.test(content)) remaining.push(file)
+  }
+  if (remaining.length) return remaining
+  // A CLI agent may have committed (or abandoned) the merge itself despite instructions; then there is nothing to commit.
+  if ((await git(worktree, ['rev-parse', '--quiet', '--verify', 'MERGE_HEAD'])).code !== 0) return []
+  await must(worktree, ['add', '--all'])
+  await must(worktree, ['commit', '--no-verify', '--no-edit'])
+  return []
+}
+
+/** Abandons an in-progress merge, restoring the branch to the agent's own commit. */
+export async function abortMerge(worktree: string) {
+  await git(worktree, ['merge', '--abort'])
+}

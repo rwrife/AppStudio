@@ -5,12 +5,12 @@ import { isAbsolute, join } from 'node:path'
 import { z } from 'zod'
 import { ask, detectProviders, providerDefs, runAgent } from './providers'
 import { blockedTasks, blueprintSpec, completeness, isBuildable, planBuild, resourceProblems, resourceState, retryTasks, runnableTasks, slug } from '../shared/plan'
-import { repairPrompt, acceptancePrompt, acceptanceResponse, agentPrompt, analysisPrompt, analysisResponse, answerPrompt, answerResponse, branchesPrompt, branchesResponse, extractJson, interviewPrompt, questionsResponse } from '../shared/prompts'
+import { conflictPrompt, repairPrompt, acceptancePrompt, acceptanceResponse, agentPrompt, analysisPrompt, analysisResponse, answerPrompt, answerResponse, branchesPrompt, branchesResponse, extractJson, interviewPrompt, questionsResponse } from '../shared/prompts'
 import { mergeAgentInstructions } from '../shared/instructions'
 import { blueprintSchema, projectActionSchema, projectActivitySchema, providerSettingsSchema, type Blueprint, type BranchSuggestion, type BuildRun, type ProviderSettings, type Snapshot } from '../shared/types'
 import { ProjectRunner, verifyProject } from './project'
 import { buildWithRepair, defaultRepairAttempts, WriteGate } from './repair'
-import { addTaskWorktree, branchFor, commitProject, mergeBranches, prepareBaseline, removeTaskWorktree } from './git'
+import { abortMerge, addTaskWorktree, branchFor, commitProject, finishMerge, mergeBranches, prepareBaseline, removeTaskWorktree, startMerge } from './git'
 
 export const defaultSettings: ProviderSettings = {
   provider: 'local',
@@ -41,6 +41,8 @@ export function parseSettings(raw: unknown): ProviderSettings {
 const askTimeout = 4 * 60_000
 const agentTimeout = 45 * 60_000
 const maxLog = 120_000
+/** Merge-conflict resolution rounds per node agent before its clash is reported. Each round starts from the latest merged project. */
+const conflictRounds = 3
 const newId = () => randomUUID().replace(/-/g, '').slice(0, 16)
 
 export class Studio {
@@ -380,14 +382,47 @@ export class Studio {
           if (isolated) {
             signal.throwIfAborted()
             await commitProject(worktree, `App Studio: ${task.title}`)
-            const outcome = await gate.exclusive(async () => {
+            const mergeBack = () => gate.exclusive(async () => {
               await commitProject(run.outputDir, 'App Studio: project state')
-              return mergeBranches(run.outputDir, [branchFor(task.id)])
+              return (await mergeBranches(run.outputDir, [branchFor(task.id)])).conflicts[0]
             })
-            const clash = outcome.conflicts[0]
+            let clash = await mergeBack()
+            // Merge the project into this node's worktree and let its own agent resolve the clash. Other agents may merge
+            // while it works, so a later merge can clash again; each round starts from the project as merged by then.
+            for (let round = 1; clash && round <= conflictRounds; round++) {
+              append(`\nThis node's changes clash with work already merged into the project (${clash.files.join(', ')}). Asking the agent to resolve the conflict in its worktree...\n`)
+              const files = await startMerge(worktree, await gate.exclusive(() => commitProject(run.outputDir, 'App Studio: project state')))
+              if (files.length) {
+                let left = files
+                try {
+                  await agent(conflictPrompt(blueprint, task, files, run.tasks))
+                  signal.throwIfAborted()
+                  left = await finishMerge(worktree, files)
+                } catch (error) {
+                  await abortMerge(worktree)
+                  if (signal.aborted) throw error
+                  task.conflicts = files
+                  throw new Error(`This node's changes clash with work already merged into the project, and the agent could not resolve them: ${error instanceof Error ? error.message : String(error)} Conflicting files: ${files.join(', ')}.`)
+                }
+                if (left.length) {
+                  await abortMerge(worktree)
+                  task.conflicts = left
+                  throw new Error(`This node's changes clash with work already merged into the project, and the agent left conflict markers in place, so they were not merged. Conflicting files: ${left.join(', ')}.`)
+                }
+                task.resolvedConflicts = [...new Set([...(task.resolvedConflicts ?? []), ...files])]
+                append(`\nThe agent resolved the conflict in ${files.join(', ')}.\n`)
+                // The resolved code has not been checked yet; it only counts once the project check accepts it.
+                append(`\nChecking the project build and tests after resolving the conflict...\n`)
+                const verification = await verifyProject({ settings, cwd, signal, onOutput: append })
+                task.verification = verification
+                if (verification.status === 'failed' || verification.status === 'error')
+                  throw new Error(`The agent resolved the merge conflict, but the project check failed afterwards, so the work was not merged. ${verification.detail}`)
+              }
+              clash = await mergeBack()
+            }
             if (clash) {
               task.conflicts = clash.files
-              throw new Error(`This node's changes clash with work already merged into the project, so they were not merged. Conflicting files: ${clash.files.join(', ')}.`)
+              throw new Error(`This node's changes clash with work already merged into the project, so they were not merged${task.resolvedConflicts ? ` (still clashing after ${conflictRounds} resolution rounds while other agents kept merging)` : ''}. Conflicting files: ${clash.files.join(', ')}.`)
             }
             append(`\nMerged this node's changes into the project.\n`)
           } else if (run.isolation === 'worktrees') await gate.exclusive(() => commitProject(run.outputDir, `App Studio: ${task.title}`))

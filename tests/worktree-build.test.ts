@@ -20,7 +20,7 @@ const fixture = (): Blueprint => ({
   connections: []
 })
 
-async function build(options: { sharedFile?: string }) {
+async function build(options: { sharedFile?: string, unresolvedConflicts?: boolean }) {
   const dir = await mkdtemp(join(tmpdir(), 'app-studio-worktrees-'))
   const mock = await startMockServer({ ...options, delayAgentMs: 50 })
   const studio = new Studio(join(dir, 'data'), join(dir, 'docs'))
@@ -28,12 +28,12 @@ async function build(options: { sharedFile?: string }) {
   await studio.saveSettings({ ...studio.snapshot().settings, provider: 'local', localEndpoint: mock.url, maxParallelAgents: 2 })
   await studio.saveBlueprint(fixture())
   await studio.startBuild('bp')
-  for (let i = 0; i < 500 && studio.snapshot().run?.status === 'running'; i++) await new Promise(resolve => setTimeout(resolve, 20))
+  for (let i = 0; i < 1000 && studio.snapshot().run?.status === 'running'; i++) await new Promise(resolve => setTimeout(resolve, 20))
   const run = studio.snapshot().run!
   // Test-only reads; App Studio's own Git calls go through the safe-argument guard.
   const out = async (args: string[]) => execFileSync('git', args, { cwd: run.outputDir, encoding: 'utf8' }).trim()
   const cleanup = async () => { await mock.close(); await rm(dir, { recursive: true, force: true }) }
-  return { run, out, cleanup }
+  return { run, out, cleanup, mock }
 }
 
 test('each node agent works on its own branch and its work is merged back', async () => {
@@ -55,8 +55,30 @@ test('each node agent works on its own branch and its work is merged back', asyn
   } finally { await cleanup() }
 })
 
-test('two agents editing the same file: one is merged, the other is reported with its conflicting files', async () => {
-  const { run, out, cleanup } = await build({ sharedFile: 'SHARED.md' })
+test('two agents editing the same file: the clashing agent resolves the conflict in its worktree before it is merged', async () => {
+  const { run, out, cleanup, mock } = await build({ sharedFile: 'SHARED.md' })
+  try {
+    assert.equal(run.status, 'done', run.tasks.map(task => `${task.id}:${task.status}:${task.error ?? ''}`).join('\n'))
+    const resolved = run.tasks.filter(task => task.resolvedConflicts)
+    assert.ok(resolved.length >= 1, 'at least one parallel agent hit and resolved a clash')
+    for (const task of resolved) {
+      assert.deepEqual(task.resolvedConflicts, ['SHARED.md'])
+      assert.equal(task.conflicts, undefined)
+      assert.match(task.log, /Asking the agent to resolve the conflict[\s\S]*resolved the conflict in SHARED\.md[\s\S]*Merged this node's changes/)
+      assert.equal(task.verification?.status, 'skipped', 'Local models cannot run the check, so it is recorded as skipped, not passed')
+    }
+    const prompts = mock.requests.filter(body => body.tools).map(body => body.messages.find((item: { role: string }) => item.role === 'user')?.content ?? '').filter(text => text.startsWith('Merge conflict'))
+    assert.ok(prompts.length >= resolved.length)
+    assert.match(prompts[0], /- SHARED\.md[\s\S]*Keep the intent of both sides[\s\S]*Do not run Git commands[\s\S]*Original task:/)
+    for (const branch of run.tasks.filter(task => task.role === 'agent').map(task => branchOf(task.id)))
+      assert.equal((await git(run.outputDir, ['merge-base', '--is-ancestor', branch, 'HEAD'])).code, 0, `${branch} is merged`)
+    assert.doesNotMatch(await readFile(join(run.outputDir, 'SHARED.md'), 'utf8'), /^<{7}/m)
+    assert.equal(await out(['status', '--porcelain', '--untracked-files=no']), '')
+  } finally { await cleanup() }
+})
+
+test('a clash the agent cannot resolve is reported with its conflicting files and never merged', async () => {
+  const { run, out, cleanup } = await build({ sharedFile: 'SHARED.md', unresolvedConflicts: true })
   try {
     assert.equal(run.status, 'failed')
     const parallel = run.tasks.filter(task => task.id === 'agent-login' || task.id === 'agent-help')
@@ -64,7 +86,8 @@ test('two agents editing the same file: one is merged, the other is reported wit
     const loser = parallel.find(task => task.status === 'conflict')
     assert.ok(winner && loser, parallel.map(task => `${task.id}:${task.status}:${task.error ?? ''}`).join('\n'))
     assert.deepEqual(loser.conflicts, ['SHARED.md'])
-    assert.match(loser.error ?? '', /clash.*SHARED\.md/)
+    assert.match(loser.error ?? '', /clash.*left conflict markers.*SHARED\.md/)
+    assert.equal(loser.resolvedConflicts, undefined)
     assert.equal(winner.conflicts, undefined)
     assert.equal(await out(['show', `${branchOf(winner.id)}:SHARED.md`]).then(text => text.includes(`] ${winner.nodeId}.`)), true)
     assert.ok(!(await readFile(join(run.outputDir, 'SHARED.md'), 'utf8')).includes(`] ${loser.nodeId}.`), 'the clashing agent did not overwrite the merged file')
