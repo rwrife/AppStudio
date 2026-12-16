@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { addTaskWorktree, branchFor, git, ignoreWorktrees, isOwnRepository, mergeBranches, prepareBaseline, removeTaskWorktree, snapshot } from '../src/main/git'
+import { abortMerge, addTaskWorktree, branchFor, finishMerge, git, ignoreWorktrees, isOwnRepository, mergeBranches, prepareBaseline, removeTaskWorktree, snapshot, startMerge } from '../src/main/git'
 
 async function project() {
   const dir = await mkdtemp(join(tmpdir(), 'app-studio-git-'))
@@ -62,6 +62,44 @@ test('agents in separate worktrees merge cleanly or report conflicting files wit
     // Recreating a task's worktree (a retry) starts again from the given base.
     const again = await addTaskWorktree(dir, 'agent-c', head)
     assert.equal(await text(join(again, 'shared.ts')), 'export const items = ["from b"]\n')
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('a clash can be resolved in the task worktree, and markers left behind are never committed', async () => {
+  const dir = await project()
+  try {
+    const base = await prepareBaseline(dir)
+    const b = await addTaskWorktree(dir, 'agent-b', base)
+    const c = await addTaskWorktree(dir, 'agent-c', base)
+    await writeFile(join(b, 'shared.ts'), 'export const items = ["from b"]\n')
+    await writeFile(join(c, 'shared.ts'), 'export const items = ["from c"]\n')
+    await snapshot(b, 'Task b'); const own = await snapshot(c, 'Task c')
+    await mergeBranches(dir, [branchFor('agent-b')])
+    const head = (await git(dir, ['rev-parse', 'HEAD'])).stdout.trim()
+
+    // Unresolved: markers stay, nothing is committed, and aborting restores the agent's own commit.
+    assert.deepEqual(await startMerge(c, head), ['shared.ts'])
+    assert.match(await text(join(c, 'shared.ts')), /^<{7} /m)
+    assert.deepEqual(await finishMerge(c, ['shared.ts']), ['shared.ts'])
+    await abortMerge(c)
+    assert.equal((await git(c, ['rev-parse', 'HEAD'])).stdout.trim(), own)
+    assert.equal(await text(join(c, 'shared.ts')), 'export const items = ["from c"]\n')
+
+    // Resolved: the merge is committed on the task branch, which then merges back cleanly.
+    await startMerge(c, head)
+    await writeFile(join(c, 'shared.ts'), 'export const items = ["from b", "from c"]\n')
+    assert.deepEqual(await finishMerge(c, ['shared.ts']), [])
+    assert.equal((await git(c, ['status', '--porcelain'])).stdout.trim(), '')
+    assert.deepEqual(await mergeBranches(dir, [branchFor('agent-c')]), { merged: ['app-studio/agent-c'], conflicts: [] })
+    assert.equal(await text(join(dir, 'shared.ts')), 'export const items = ["from b", "from c"]\n')
+    assert.deepEqual([...new Set((await log(dir)).filter(line => line.startsWith('Author:')))], ['Author: App Studio <app-studio@localhost>'])
+
+    // A clean merge needs no agent: it is committed straight away.
+    const d = await addTaskWorktree(dir, 'agent-d', base)
+    await writeFile(join(d, 'd.ts'), 'export const d = 1\n'); await snapshot(d, 'Task d')
+    assert.deepEqual(await startMerge(d, (await git(dir, ['rev-parse', 'HEAD'])).stdout.trim()), [])
+    assert.equal(await text(join(d, 'shared.ts')), 'export const items = ["from b", "from c"]\n')
+    assert.deepEqual(await finishMerge(d, []), [], 'no merge in progress: nothing to commit, no error')
   } finally { await rm(dir, { recursive: true, force: true }) }
 })
 

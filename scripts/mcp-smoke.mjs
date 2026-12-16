@@ -384,8 +384,9 @@ try {
   assert.equal((await state()).snapshot.run.tasks.every(task => task.status === 'done' && task.log.length > 0), true)
   assert.ok((await state()).snapshot.run.tasks.some(task => task.nodeId === duringBuild && task.status === 'done'))
 
-  // Two parallel agents writing the same file: the clash is a distinct Merge conflict state, never an overwrite.
+  // Two parallel agents writing the same file, and the agent leaves the markers in: the clash is a distinct Merge conflict state, never an overwrite.
   options.sharedFile = 'SHARED.md'
+  options.unresolvedConflicts = true
   await call('settings_update', { patch: { maxParallelAgents: 3 } })
   await call('build_start', { allowGaps: true })
   await expect.poll(async () => (await state()).snapshot.run.status, { timeout: 60_000 }).toBe('failed')
@@ -398,6 +399,7 @@ try {
   await expect(page.getByRole('list', { name: 'Conflicting files' })).toContainText('SHARED.md')
   await expect(page.locator('.banner.error')).toContainText('with merge conflicts')
   options.sharedFile = undefined
+  options.unresolvedConflicts = false
   await call('settings_update', { patch: { maxParallelAgents: 1 } })
   await call('build_start', { allowGaps: true, retryFailed: true })
   await expect.poll(async () => (await state()).snapshot.run.status, { timeout: 60_000 }).toBe('done')
