@@ -36,6 +36,7 @@ const api: StudioApi = {
   startBuild: (id, options) => ipcRenderer.invoke('build:start', id, options),
   cancelBuild: () => ipcRenderer.invoke('build:cancel'),
   revealOutput: id => ipcRenderer.invoke('build:reveal', id),
+  taskDiff: taskId => ipcRenderer.invoke('build:task-diff', taskId),
   startProject: (id, action) => ipcRenderer.invoke('project:start', id, action),
   stopProject: () => ipcRenderer.invoke('project:stop'),
   openProject: id => ipcRenderer.invoke('project:open', id),

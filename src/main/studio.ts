@@ -7,10 +7,10 @@ import { ask, detectProviders, providerDefs, runAgent } from './providers'
 import { blockedTasks, blueprintSpec, completeness, isBuildable, planBuild, resourceProblems, resourceState, retryTasks, runnableTasks, slug } from '../shared/plan'
 import { conflictPrompt, repairPrompt, acceptancePrompt, acceptanceResponse, agentPrompt, analysisPrompt, analysisResponse, answerPrompt, answerResponse, branchesPrompt, branchesResponse, extractJson, interviewPrompt, questionsResponse } from '../shared/prompts'
 import { mergeAgentInstructions } from '../shared/instructions'
-import { blueprintSchema, projectActionSchema, projectActivitySchema, providerSettingsSchema, type Blueprint, type BranchSuggestion, type BuildRun, type ProviderSettings, type Snapshot } from '../shared/types'
+import { blueprintSchema, projectActionSchema, projectActivitySchema, providerSettingsSchema, type Blueprint, type BranchSuggestion, type BuildRun, type ProviderSettings, type Snapshot, type TaskDiff } from '../shared/types'
 import { ProjectRunner, verifyProject } from './project'
 import { buildWithRepair, defaultRepairAttempts, WriteGate } from './repair'
-import { abortMerge, addTaskWorktree, branchFor, commitProject, finishMerge, mergeBranches, prepareBaseline, removeTaskWorktree, startMerge } from './git'
+import { abortMerge, addTaskWorktree, branchFor, commitProject, diffCommits, finishMerge, headCommit, mergeBranches, prepareBaseline, removeTaskWorktree, startMerge } from './git'
 
 export const defaultSettings: ProviderSettings = {
   provider: 'local',
@@ -332,6 +332,22 @@ export class Studio {
     this.abort?.abort()
   }
 
+  /** The code one task of the current build produced: what it merged into the project, or its unmerged branch kept for review. */
+  async taskDiff(id: unknown): Promise<TaskDiff> {
+    const taskId = z.string().min(1).max(128).parse(id)
+    const run = this.run
+    const task = run?.tasks.find(item => item.id === taskId)
+    if (!run || !task) throw new Error(`No task ${taskId} in the current build.`)
+    if (run.isolation !== 'worktrees') throw new Error('This build ran without Git, so there are no per-node changes to review.')
+    if (task.changes) return { taskId, merged: true, ...task.changes, ...await diffCommits(run.outputDir, task.changes.from, task.changes.to) }
+    // A node agent's branch is kept after a failure or clash; show what it did that was not merged.
+    if (task.role === 'agent' && task.baseCommit && task.status !== 'running') {
+      const to = branchFor(task.id)
+      return { taskId, merged: false, from: task.baseCommit, to, ...await diffCommits(run.outputDir, task.baseCommit, to) }
+    }
+    throw new Error(task.status === 'running' ? `${task.title} is still running; its changes can be reviewed once it finishes.` : `${task.title} has no recorded changes in this build.`)
+  }
+
   startProject(id: unknown, action: unknown) {
     const key = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/).parse(id)
     const operation = projectActionSchema.parse(action)
@@ -366,7 +382,11 @@ export class Studio {
         const isolated = task.role === 'agent' && run.isolation === 'worktrees'
         let worktree = ''
         try {
-          if (isolated) worktree = await gate.exclusive(async () => addTaskWorktree(run.outputDir, task.id, await commitProject(run.outputDir, 'App Studio: project state')))
+          if (isolated) worktree = await gate.exclusive(async () => {
+            task.baseCommit = await commitProject(run.outputDir, 'App Studio: project state')
+            return addTaskWorktree(run.outputDir, task.id, task.baseCommit)
+          })
+          else if (run.isolation === 'worktrees') task.baseCommit = await gate.exclusive(() => commitProject(run.outputDir, 'App Studio: project state'))
           const cwd = worktree || run.outputDir
           const agent = (prompt: string) => runAgent({ settings, taskId: task.id, prompt, cwd, timeoutMs: agentTimeout, signal, onOutput: append })
           const prompt = agentPrompt(blueprint, task, run.tasks)
@@ -384,7 +404,10 @@ export class Studio {
             await commitProject(worktree, `App Studio: ${task.title}`)
             const mergeBack = () => gate.exclusive(async () => {
               await commitProject(run.outputDir, 'App Studio: project state')
-              return (await mergeBranches(run.outputDir, [branchFor(task.id)])).conflicts[0]
+              const clashed = (await mergeBranches(run.outputDir, [branchFor(task.id)])).conflicts[0]
+              // The merge commit's first parent is the project just before this node's work went in.
+              if (!clashed) task.changes = { from: await headCommit(run.outputDir, true), to: await headCommit(run.outputDir) }
+              return clashed
             })
             let clash = await mergeBack()
             // Merge the project into this node's worktree and let its own agent resolve the clash. Other agents may merge
@@ -425,7 +448,10 @@ export class Studio {
               throw new Error(`This node's changes clash with work already merged into the project, so they were not merged${task.resolvedConflicts ? ` (still clashing after ${conflictRounds} resolution rounds while other agents kept merging)` : ''}. Conflicting files: ${clash.files.join(', ')}.`)
             }
             append(`\nMerged this node's changes into the project.\n`)
-          } else if (run.isolation === 'worktrees') await gate.exclusive(() => commitProject(run.outputDir, `App Studio: ${task.title}`))
+          } else if (run.isolation === 'worktrees') {
+            const to = await gate.exclusive(() => commitProject(run.outputDir, `App Studio: ${task.title}`))
+            if (task.baseCommit) task.changes = { from: task.baseCommit, to }
+          }
           task.status = 'done'
           if (task.role === 'agent') await this.setNodeStatus(run.blueprintId, task.nodeId, 'built')
         } catch (error) {

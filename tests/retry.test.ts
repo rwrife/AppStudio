@@ -21,7 +21,8 @@ test('a retry keeps finished tasks and re-runs failed, skipped and new ones from
   const previous = planBuild(fixture())
   const status = { foundation: 'done', 'agent-login': 'failed', 'agent-profile': 'skipped', 'agent-help': 'done', integrate: 'skipped' } as const
   for (const task of previous) { task.status = status[task.id as keyof typeof status]; task.log = `log ${task.id}` }
-  previous.find(task => task.id === 'agent-help')!.attempts = 2
+  Object.assign(previous.find(task => task.id === 'agent-help')!, { attempts: 2, baseCommit: 'aaaaaaa', changes: { from: 'bbbbbbb', to: 'ccccccc' }, resolvedConflicts: ['SHARED.md'] })
+  Object.assign(previous.find(task => task.id === 'agent-login')!, { baseCommit: 'ddddddd' })
 
   const edited = fixture()
   edited.nodes.push(node('settings', 'screen'))
@@ -32,6 +33,8 @@ test('a retry keeps finished tasks and re-runs failed, skipped and new ones from
   ])
   assert.match(byId.get('agent-help')!.log, /^Kept from the previous run; not run again\.\n\nlog agent-help$/)
   assert.equal(byId.get('agent-help')!.attempts, 2)
+  assert.deepEqual([byId.get('agent-help')!.baseCommit, byId.get('agent-help')!.changes, byId.get('agent-help')!.resolvedConflicts], ['aaaaaaa', { from: 'bbbbbbb', to: 'ccccccc' }, ['SHARED.md']], 'kept work stays reviewable')
+  assert.equal(byId.get('agent-login')!.baseCommit, undefined, 're-run tasks record fresh commits')
   assert.equal(byId.get('agent-login')!.log, '', 're-run tasks start with a clean log')
   assert.deepEqual(byId.get('integrate')!.dependsOn, ['agent-login', 'agent-profile', 'agent-help', 'agent-settings'], 'dependencies come from the new plan')
 })
@@ -75,6 +78,7 @@ test('retrying a failed build after editing the failed node re-runs only unfinis
     assert.ok(!rerun.some(line => line.includes('[Screen] help.')))
     assert.ok(rerun.some(line => line.includes('[Feature] login.')))
     assert.match(second.tasks.find(task => task.id === 'agent-help')!.log, /^Kept from the previous run/)
+    assert.equal((await studio.taskDiff('agent-help')).merged, true, 'merged work kept from the previous run is still reviewable')
     assert.ok(studio.snapshot().blueprints[0].nodes.filter(item => item.kind !== 'app').every(item => item.status === 'built'))
     await assert.rejects(studio.startBuild('bp', { retryFailed: true }), /no failed or stopped build/, 'a finished build has nothing to retry')
   } finally { await mock.close(); await rm(dir, { recursive: true, force: true }) }

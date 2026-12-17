@@ -88,6 +88,8 @@ Live logs, failures, skipped and cancelled tasks are shown honestly. A node is m
 
 After a build fails or is stopped, edit the failed nodes and choose **Retry failed tasks** in the Build view (MCP: `build_start` with `retryFailed: true`). App Studio plans from your current mind map, keeps the tasks that finished (their log says "Kept from the previous run") and re-runs failed, merge-conflict, skipped, stopped and new tasks. **Rebuild with agents** still runs everything.
 
+Each task's code can be reviewed on its own (MCP: `build_task_diff` with a task id from `snapshot.run.tasks`): the changed files with added and deleted lines, and a unified diff. For a finished node it is exactly what that node merged into the project; for a failed or merge-conflict node it is its unmerged branch, which App Studio keeps for review. Reviewing diffs in the Build view is coming next.
+
 ## Model providers
 
 App Studio never stores API keys. Open **Model & agents** (the chip at the top right) to choose a provider and a model you supply:

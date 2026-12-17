@@ -398,11 +398,20 @@ try {
   await expect(page.locator('.check-strip.conflict')).toContainText('Merge conflict · not merged')
   await expect(page.getByRole('list', { name: 'Conflicting files' })).toContainText('SHARED.md')
   await expect(page.locator('.banner.error')).toContainText('with merge conflicts')
+  // The clashing node's unmerged branch is reviewable through MCP.
+  const unmerged = (await call('build_task_diff', { taskId: clashed.id })).result
+  assert.equal(unmerged.merged, false)
+  assert.deepEqual(unmerged.files.map(file => file.path), ['SHARED.md'])
+  assert.ok(unmerged.patch.includes('+++ b/SHARED.md'))
+  await call('build_task_diff', { taskId: 'missing' }, /No task missing/)
   options.sharedFile = undefined
   options.unresolvedConflicts = false
   await call('settings_update', { patch: { maxParallelAgents: 1 } })
   await call('build_start', { allowGaps: true, retryFailed: true })
   await expect.poll(async () => (await state()).snapshot.run.status, { timeout: 60_000 }).toBe('done')
+  const mergedDiff = (await call('build_task_diff', { taskId: clashed.id })).result
+  assert.equal(mergedDiff.merged, true, 'after the retry its work is in the project')
+  assert.ok(mergedDiff.files.length >= 1 && mergedDiff.files.every(file => file.status && file.path))
 
   // AI is a deterministic CLI fixture, but compilation, HTTP serving and process-tree
   // cancellation below are real OS processes driven through the production path.

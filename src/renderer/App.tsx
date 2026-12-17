@@ -510,6 +510,7 @@ export function App() {
         }
         case 'build_cancel': await window.studio.cancelBuild(); break
         case 'build_reveal': await window.studio.revealOutput(current().id); break
+        case 'build_task_diff': result = await window.studio.taskDiff(command.taskId); break
         case 'project_build': result = await startProject('build'); break
         case 'project_run': result = await startProject('run'); break
         case 'project_stop': await stopProject(); break
