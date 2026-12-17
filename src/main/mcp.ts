@@ -15,6 +15,8 @@ export interface DesktopController {
 const textResult = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value ?? null) }] })
 const errorResult = (error: unknown) => ({ isError: true, content: [{ type: 'text' as const, text: error instanceof Error ? error.message : String(error) }] })
 const maxBody = 8 * 1024 * 1024
+/** Tools that only read state; every other tool may change the app or the project. */
+const readOnly = new Set<string>(['studio_get_state', 'build_task_diff'])
 
 export function createMcpServer(controller: DesktopController) {
   const server = new McpServer({ name: 'app-studio', version: '0.1.0' }, {
@@ -26,8 +28,8 @@ export function createMcpServer(controller: DesktopController) {
       description: option.description,
       inputSchema: z.object(shape).strict(),
       annotations: {
-        readOnlyHint: action.value === 'studio_get_state',
-        destructiveHint: action.value !== 'studio_get_state',
+        readOnlyHint: readOnly.has(action.value),
+        destructiveHint: !readOnly.has(action.value),
         openWorldHint: true
       }
     }, async input => {

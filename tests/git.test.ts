@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { abortMerge, addTaskWorktree, branchFor, finishMerge, git, ignoreWorktrees, isOwnRepository, mergeBranches, prepareBaseline, removeTaskWorktree, snapshot, startMerge } from '../src/main/git'
+import { abortMerge, addTaskWorktree, branchFor, diffCommits, finishMerge, git, headCommit, ignoreWorktrees, isOwnRepository, mergeBranches, prepareBaseline, removeTaskWorktree, snapshot, startMerge } from '../src/main/git'
 
 async function project() {
   const dir = await mkdtemp(join(tmpdir(), 'app-studio-git-'))
@@ -100,6 +100,41 @@ test('a clash can be resolved in the task worktree, and markers left behind are 
     assert.deepEqual(await startMerge(d, (await git(dir, ['rev-parse', 'HEAD'])).stdout.trim()), [])
     assert.equal(await text(join(d, 'shared.ts')), 'export const items = ["from b", "from c"]\n')
     assert.deepEqual(await finishMerge(d, []), [], 'no merge in progress: nothing to commit, no error')
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('a task diff lists every changed file with line counts and refuses anything but commits and task branches', async () => {
+  const dir = await project()
+  try {
+    await writeFile(join(dir, 'gone.ts'), 'export const gone = 1\n')
+    const base = await prepareBaseline(dir)
+    const work = await addTaskWorktree(dir, 'agent-diff', base)
+    await writeFile(join(work, 'shared.ts'), 'export const items = [1]\nexport const more = 2\n')
+    await writeFile(join(work, 'new file.ts'), 'export const fresh = true\n')
+    await writeFile(join(work, 'logo.bin'), Buffer.from([0, 1, 2, 0, 255]))
+    await rm(join(work, 'gone.ts'))
+    await snapshot(work, 'Task diff')
+
+    const branch = await diffCommits(dir, base, branchFor('agent-diff'))
+    assert.deepEqual(branch.files.sort((a, b) => a.path.localeCompare(b.path)), [
+      { path: 'gone.ts', status: 'D', additions: 0, deletions: 1 },
+      { path: 'logo.bin', status: 'A' },
+      { path: 'new file.ts', status: 'A', additions: 1, deletions: 0 },
+      { path: 'shared.ts', status: 'M', additions: 2, deletions: 1 }
+    ])
+    assert.match(branch.patch, /^\+export const more = 2$/m)
+    assert.equal(branch.truncated, false)
+    assert.equal((await diffCommits(dir, base, branchFor('agent-diff'), 40)).patch.length, 40)
+    assert.equal((await diffCommits(dir, base, branchFor('agent-diff'), 40)).truncated, true)
+
+    // After the merge, the merge commit against its first parent is exactly the task's work.
+    await mergeBranches(dir, [branchFor('agent-diff')])
+    const merged = await diffCommits(dir, await headCommit(dir, true), await headCommit(dir))
+    assert.deepEqual(merged.files.map(file => file.path).sort(), ['gone.ts', 'logo.bin', 'new file.ts', 'shared.ts'])
+    assert.deepEqual((await diffCommits(dir, base, base)).files, [])
+
+    for (const ref of ['--output=x', 'HEAD~1', 'main', 'app-studio/../x', `${base}..HEAD`])
+      await assert.rejects(diffCommits(dir, base, ref), /Invalid commit for a diff/)
   } finally { await rm(dir, { recursive: true, force: true }) }
 })
 

@@ -201,8 +201,8 @@ export function retryTasks(planned: BuildTask[], previous: BuildTask[]): BuildTa
   return planned.map(task => {
     const done = earlier.get(task.id)
     if (done?.status !== 'done' || done.role !== task.role || done.nodeId !== task.nodeId) return task
-    const { startedAt, finishedAt, attempts, verification } = done
-    return { ...task, status: 'done', startedAt, finishedAt, attempts, verification, log: `Kept from the previous run; not run again.\n\n${done.log}`.slice(-120_000) }
+    const { startedAt, finishedAt, attempts, verification, resolvedConflicts, baseCommit, changes } = done
+    return { ...task, status: 'done', startedAt, finishedAt, attempts, verification, resolvedConflicts, baseCommit, changes, log: `Kept from the previous run; not run again.\n\n${done.log}`.slice(-120_000) }
   })
 }
 

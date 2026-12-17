@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { assertSafeArgs, resolveBinary } from './process'
+import type { DiffFile } from '../shared/types'
 
 /**
  * Git plumbing for isolating build agents in their own worktrees inside the generated project.
@@ -170,6 +171,37 @@ export async function finishMerge(worktree: string, files: string[]) {
   await must(worktree, ['add', '--all'])
   await must(worktree, ['commit', '--no-verify', '--no-edit'])
   return []
+}
+
+/** Resolves HEAD, or with `parent` its first parent, to a commit id. */
+export async function headCommit(dir: string, parent = false) {
+  if (!parent) return must(dir, ['rev-parse', '--verify', 'HEAD'])
+  const first = (await must(dir, ['rev-list', '--parents', '--max-count=1', 'HEAD'])).split(' ')[1]
+  if (!first) throw new Error('HEAD has no parent commit.')
+  return first
+}
+
+/** A commit id or an App Studio task branch; anything else (options, ranges, paths) is refused. */
+const diffRef = /^([0-9a-f]{7,64}|app-studio\/[a-zA-Z0-9_-]{1,80})$/
+
+/**
+ * Lists and diffs the files changed between two commits, for reviewing a task's work. The unified diff is cut at
+ * `maxPatch` characters; the file list is always complete.
+ */
+export async function diffCommits(dir: string, from: string, to: string, maxPatch = 200_000): Promise<{ files: DiffFile[]; patch: string; truncated: boolean }> {
+  for (const ref of [from, to]) if (!diffRef.test(ref)) throw new Error(`Invalid commit for a diff: ${ref}`)
+  const range = [from, to]
+  const options = ['--no-ext-diff', '--no-textconv', '--no-color', '--no-renames']
+  const statuses = (await must(dir, ['diff', ...options, '--name-status', '-z', ...range, '--'])).split('\0').filter(Boolean)
+  const counts = new Map<string, { additions?: number; deletions?: number }>()
+  for (const line of (await must(dir, ['diff', ...options, '--numstat', '-z', ...range, '--'])).split('\0').filter(Boolean)) {
+    const [added, deleted, path] = line.split('\t')
+    if (path) counts.set(path, added === '-' ? {} : { additions: Number(added), deletions: Number(deleted) })
+  }
+  const files: DiffFile[] = []
+  for (let i = 0; i + 1 < statuses.length; i += 2) files.push({ path: statuses[i + 1], status: statuses[i].charAt(0), ...counts.get(statuses[i + 1]) })
+  const patch = (await git(dir, ['diff', ...options, ...range, '--'])).stdout
+  return { files, patch: patch.slice(0, maxPatch), truncated: patch.length > maxPatch }
 }
 
 /** Abandons an in-progress merge, restoring the branch to the agent's own commit. */

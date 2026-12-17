@@ -225,6 +225,32 @@ export interface BuildTask {
   conflicts?: string[]
   /** Files that clashed on merge and that this node's agent resolved in its own worktree before its work was merged. */
   resolvedConflicts?: string[]
+  /** Commit the task's agent started from (its worktree base, or the project before a coordinator task). */
+  baseCommit?: string
+  /** Commits bounding what this task added to the project, set once its work is in the project: for a node agent, its merge commit's first parent and the merge commit. */
+  changes?: { from: string; to: string }
+}
+
+export interface DiffFile {
+  path: string
+  /** Git status letter: A added, M modified, D deleted, T type changed. */
+  status: string
+  /** Line counts; undefined for binary files. */
+  additions?: number
+  deletions?: number
+}
+
+/** The code one build task produced, for review. */
+export interface TaskDiff {
+  taskId: string
+  /** True when these changes are in the project; false for a branch that was not merged (failed or clashing). */
+  merged: boolean
+  from: string
+  to: string
+  files: DiffFile[]
+  /** Unified diff, cut at a size limit (see `truncated`). */
+  patch: string
+  truncated: boolean
 }
 
 export interface BuildRun {
@@ -305,6 +331,8 @@ export interface StudioApi {
   startBuild(blueprintId: string, options?: { retryFailed?: boolean }): Promise<BuildRun>
   cancelBuild(): Promise<void>
   revealOutput(blueprintId: string): Promise<void>
+  /** The changes one task of the current build produced: merged work, or an unmerged branch kept for review. */
+  taskDiff(taskId: string): Promise<TaskDiff>
   startProject(blueprintId: string, action: ProjectAction): Promise<ProjectActivity>
   stopProject(): Promise<void>
   openProject(blueprintId: string): Promise<void>

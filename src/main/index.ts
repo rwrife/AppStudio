@@ -138,6 +138,7 @@ if (ownsWorkspace) app.whenReady().then(async () => {
   handle('build:start', (id: unknown, options: unknown) => studio.startBuild(blueprintId.parse(id), z.object({ retryFailed: z.boolean().optional() }).strict().optional().parse(options)))
   handle('build:set-output', (id: unknown, directory: unknown) => studio.setOutputDir(blueprintId.parse(id), z.string().parse(directory)))
   handle('build:cancel', () => studio.cancelBuild())
+  handle('build:task-diff', (taskId: unknown) => studio.taskDiff(taskId))
   studio.project.onReady = url => shell.openExternal(url)
   handle('project:start', (id: unknown, action: unknown) => studio.startProject(id, action))
   handle('project:stop', () => studio.project.stop())
