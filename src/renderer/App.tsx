@@ -3,7 +3,7 @@ import { ArrowRight, Check, Cpu, FolderKanban, Hammer, LoaderCircle, MessageCirc
 import { MindMap } from './MindMap'
 import { Inspector } from './Inspector'
 import { RelationshipInspector } from './RelationshipInspector'
-import { BuildCenter, BuildPanel } from './BuildView'
+import { BuildCenter, BuildPanel, type TaskView } from './BuildView'
 import { SettingsModal } from './SettingsModal'
 import { blueprintGaps, completeness, defaultConnection, descendantIds, kindLabels, planBuild, resourceProblems, resourceState } from '../shared/plan'
 import { childPosition, tidyLayout } from '../shared/layout'
@@ -33,6 +33,7 @@ export function App() {
   const settingsDirty = useRef(false)
   const onSettingsDirtyChange = useCallback((value: boolean) => { settingsDirty.current = value }, [])
   const [selectedTaskId, setSelectedTaskId] = useState<string>()
+  const [taskView, setTaskView] = useState<TaskView>('output')
   const mapControl = useRef<MapControl>(undefined)
   const onMapControl = useCallback((control: MapControl | undefined) => { mapControl.current = control }, [])
   const [providers, setProviders] = useState<ProviderInfo[]>([])
@@ -314,7 +315,7 @@ export function App() {
 
   const desktopState = useRef<unknown>(undefined)
   desktopState.current = {
-    activeBlueprintId: activeId, selectedNodeId: selected?.id, selectedEdgeId, tab, selectedTaskId, settingsOpen,
+    activeBlueprintId: activeId, selectedNodeId: selected?.id, selectedEdgeId, tab, selectedTaskId, taskView, settingsOpen,
     settingsHaveUnsavedEdits: settingsDirty.current, suggestions, error, notice, busy: localBusy,
     draft, providers, gaps: draft ? blueprintGaps(draft).map(node => node.id) : [], plan: draft ? planBuild(draft) : [],
     resourceProblems: draft ? resourceProblems(draft) : []
@@ -470,6 +471,7 @@ export function App() {
             if (!tasks.some(task => task.id === command.taskId)) throw new Error('Build task not found.')
             setSelectedTaskId(command.taskId)
           }
+          if (command.taskView) setTaskView(command.taskView)
           if (command.tab) setTab(command.tab)
           if (command.settingsOpen !== undefined) setSettingsOpen(command.settingsOpen)
           break
@@ -672,7 +674,7 @@ export function App() {
         </aside>
       </> : <>
         <BuildCenter blueprint={draft} run={run?.blueprintId === draft?.id ? run : undefined}
-          projectActivity={projectActivity?.blueprintId === draft?.id ? projectActivity : undefined} selectedId={selectedTaskId} onSelect={setSelectedTaskId} />
+          projectActivity={projectActivity?.blueprintId === draft?.id ? projectActivity : undefined} selectedId={selectedTaskId} onSelect={setSelectedTaskId} taskView={taskView} onTaskView={setTaskView} />
         <aside className="right-panel">
           <BuildPanel blueprint={draft} run={run} settings={settings} provider={provider} gaps={stats.gaps}
             disabled={!!busy || !!snapshot?.buildStarting} projectActivity={projectActivity}

@@ -404,6 +404,15 @@ try {
   assert.deepEqual(unmerged.files.map(file => file.path), ['SHARED.md'])
   assert.ok(unmerged.patch.includes('+++ b/SHARED.md'))
   await call('build_task_diff', { taskId: 'missing' }, /No task missing/)
+  // The same review in the Build view: the Changes tab of the selected task.
+  assert.equal((await call('desktop_set_view', { taskView: 'changes' })).desktop.taskView, 'changes')
+  await expect(page.getByRole('tab', { name: 'Changes' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('.diff-summary')).toContainText('Not merged · branch kept for review · 1 file')
+  await expect(page.getByRole('list', { name: 'Changed files' })).toContainText('SHARED.md')
+  await expect(page.locator('.diff-patch .diff-add').first()).toBeVisible()
+  await page.getByRole('tab', { name: 'Agent output' }).click()
+  await expect.poll(async () => (await state()).desktop.taskView).toBe('output')
+  await expect(page.locator('.agent-log pre')).toContainText('clash')
   options.sharedFile = undefined
   options.unresolvedConflicts = false
   await call('settings_update', { patch: { maxParallelAgents: 1 } })
@@ -412,6 +421,23 @@ try {
   const mergedDiff = (await call('build_task_diff', { taskId: clashed.id })).result
   assert.equal(mergedDiff.merged, true, 'after the retry its work is in the project')
   assert.ok(mergedDiff.files.length >= 1 && mergedDiff.files.every(file => file.status && file.path))
+  await call('desktop_set_view', { taskId: clashed.id, taskView: 'changes' })
+  await expect(page.locator('.diff-summary')).toContainText('Merged into the project')
+  await expect(page.getByRole('list', { name: 'Changed files' })).toContainText(mergedDiff.files[0].path)
+
+  // A clash the agent resolves is merged, and the Build view says which files it resolved.
+  options.sharedFile = 'SHARED.md'
+  await call('settings_update', { patch: { maxParallelAgents: 3 } })
+  await call('build_start', { allowGaps: true })
+  await expect.poll(async () => (await state()).snapshot.run.status, { timeout: 60_000 }).toBe('done')
+  const resolvedTask = (await state()).snapshot.run.tasks.find(task => task.resolvedConflicts?.length)
+  assert.ok(resolvedTask, 'a parallel clash was resolved by its agent')
+  await call('desktop_set_view', { taskId: resolvedTask.id, taskView: 'output' })
+  await expect(page.locator('.task-card.selected .task-resolved')).toContainText('Resolved clash in SHARED.md')
+  await expect(page.locator('.check-strip.resolved')).toContainText('Clash resolved by the agent')
+  await expect(page.getByRole('list', { name: 'Resolved files' })).toContainText('SHARED.md')
+  options.sharedFile = undefined
+  await call('settings_update', { patch: { maxParallelAgents: 1 } })
 
   // AI is a deterministic CLI fixture, but compilation, HTTP serving and process-tree
   // cancellation below are real OS processes driven through the production path.
