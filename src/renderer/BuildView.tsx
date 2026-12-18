@@ -1,8 +1,50 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Ban, Bot, CircleAlert, GitMerge, CircleCheck, CircleSlash, Clock, ExternalLink, FolderOpen, Hammer, LoaderCircle, Play, RotateCcw, Settings2, Square, TriangleAlert } from 'lucide-react'
 import { checkSummary, contextKinds, planBuild, resourceProblems, runOutcome, type CheckSummary } from '../shared/plan'
-import { projectIsActive, type Blueprint, type BuildRun, type BuildTask, type MindNode, type ProjectAction, type ProjectActivity, type ProviderInfo, type ProviderSettings } from '../shared/types'
+import { projectIsActive, type Blueprint, type BuildRun, type BuildTask, type MindNode, type ProjectAction, type ProjectActivity, type ProviderInfo, type ProviderSettings, type TaskDiff } from '../shared/types'
 import { errorText } from './App'
+
+export type TaskView = 'output' | 'changes'
+
+const fileStatus: Record<string, string> = { A: 'Added', M: 'Modified', D: 'Deleted', T: 'Type changed' }
+
+function patchLine(line: string) {
+  if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff --git')) return 'diff-file'
+  if (line.startsWith('@@')) return 'diff-hunk'
+  if (line.startsWith('+')) return 'diff-add'
+  if (line.startsWith('-')) return 'diff-del'
+  return undefined
+}
+
+/** The code the selected task produced: what it merged into the project, or its unmerged branch. */
+function TaskChanges({ task }: { task: BuildTask }) {
+  const key = `${task.id}|${task.status}|${task.finishedAt ?? ''}`
+  const ready = task.status !== 'waiting' && task.status !== 'running'
+  const [loaded, setLoaded] = useState<{ key: string; diff?: TaskDiff; error?: string }>()
+  useEffect(() => {
+    if (!ready) return
+    let live = true
+    window.studio.taskDiff(task.id).then(diff => { if (live) setLoaded({ key, diff }) }, reason => { if (live) setLoaded({ key, error: errorText(reason) }) })
+    return () => { live = false }
+  }, [key, ready, task.id])
+  if (!ready) return <p className="diff-note">{task.status === 'running' ? 'Changes appear here once this task finishes.' : 'This task has not run yet.'}</p>
+  if (loaded?.key !== key) return <p className="diff-note"><LoaderCircle size={12} className="spin" />Loading changes…</p>
+  if (loaded.error || !loaded.diff) return <p className="diff-note error" role="status"><CircleAlert size={12} />{loaded.error}</p>
+  const { diff } = loaded
+  return <>
+    <div className={`check-strip diff-summary ${diff.merged ? 'merged' : 'unmerged'}`} role="status">
+      {diff.merged ? <CircleCheck size={11} /> : <TriangleAlert size={11} />}
+      <div><strong>{diff.merged ? 'Merged into the project' : 'Not merged · branch kept for review'} · {diff.files.length} {diff.files.length === 1 ? 'file' : 'files'}</strong>
+        <p>{diff.merged ? 'Exactly what this task added to the project.' : `What this task did on ${diff.to}. None of it is in the project.`}</p></div>
+    </div>
+    {diff.files.length > 0 && <ul className="diff-files" aria-label="Changed files">{diff.files.map(file => <li key={file.path}>
+      <b className={`diff-status s-${file.status}`} title={fileStatus[file.status] ?? file.status}>{file.status}</b><code>{file.path}</code>
+      {file.additions === undefined ? <span className="diff-count">binary</span> : <span className="diff-count"><ins>+{file.additions}</ins> <del>−{file.deletions}</del></span>}
+    </li>)}</ul>}
+    <pre className="diff-patch" aria-label="Diff">{diff.patch ? diff.patch.split('\n').map((line, index) => <span key={index} className={patchLine(line)}>{line}{'\n'}</span>) : 'No files changed.'}</pre>
+    {diff.truncated && <p className="diff-note">The diff is cut at 200,000 characters. The file list above is complete; open the output folder for the rest.</p>}
+  </>
+}
 
 const taskIcons: Record<BuildTask['status'], ReactNode> = {
   waiting: <Clock size={14} />, running: <LoaderCircle size={14} className="spin" />, done: <CircleCheck size={14} />,
@@ -27,11 +69,11 @@ function duration(task: BuildTask) {
   return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`
 }
 
-export function BuildCenter({ blueprint, run, projectActivity, selectedId, onSelect }: { blueprint?: Blueprint; run?: BuildRun; projectActivity?: ProjectActivity; selectedId?: string; onSelect: (id: string) => void }) {
+export function BuildCenter({ blueprint, run, projectActivity, selectedId, onSelect, taskView, onTaskView }: { blueprint?: Blueprint; run?: BuildRun; projectActivity?: ProjectActivity; selectedId?: string; onSelect: (id: string) => void; taskView: TaskView; onTaskView: (view: TaskView) => void }) {
   const tasks = useMemo(() => run?.tasks ?? (blueprint ? planBuild(blueprint) : []), [run, blueprint])
   const selected = tasks.find(task => task.id === selectedId) ?? tasks.find(task => task.status === 'running') ?? tasks.find(task => task.status === 'failed' || task.status === 'conflict') ?? tasks[0]
   const logRef = useRef<HTMLPreElement>(null)
-  useEffect(() => { const log = logRef.current; if (log) log.scrollTop = log.scrollHeight }, [selected?.log])
+  useEffect(() => { const log = logRef.current; if (log) log.scrollTop = log.scrollHeight }, [selected?.log, taskView])
   const phases = [
     { label: 'COORDINATOR', items: tasks.filter(task => task.id === 'foundation') },
     { label: 'NODE SUB-AGENTS', items: tasks.filter(task => task.role === 'agent') },
@@ -59,6 +101,7 @@ export function BuildCenter({ blueprint, run, projectActivity, selectedId, onSel
               <small>{task.dependsOn.length ? `after ${task.dependsOn.map(titleOf).slice(0, 3).join(', ')}${task.dependsOn.length > 3 ? ` +${task.dependsOn.length - 3}` : ''}` : 'starts first'}</small>
               <CheckLine task={task} />
               {task.status === 'conflict' && !!task.conflicts?.length && <small className="task-conflict"><GitMerge size={11} />Clashes in {task.conflicts.length === 1 ? task.conflicts[0] : `${task.conflicts.length} files`}</small>}
+              {task.status !== 'conflict' && !!task.resolvedConflicts?.length && <small className="task-resolved"><GitMerge size={11} />Resolved clash in {task.resolvedConflicts.length === 1 ? task.resolvedConflicts[0] : `${task.resolvedConflicts.length} files`}</small>}
               {task.startedAt && <small className="task-time">{duration(task)}</small>}
             </button>)}
             {!phase.items.length && <p className="fine-print">No buildable nodes yet — add features, screens, data or integrations.</p>}
@@ -66,7 +109,11 @@ export function BuildCenter({ blueprint, run, projectActivity, selectedId, onSel
         </div>)}
       </div>
       {selected && <div className="log-panel agent-log">
-        <div className="log-heading"><span className="section-kicker">AGENT OUTPUT</span><strong>{selected.title}</strong>{selected.error && <span className="log-error"><CircleAlert size={12} />{selected.error.split('\n')[0]}</span>}</div>
+        <div className="log-heading">
+          <div className="log-tabs" role="tablist" aria-label="Task details">
+            {(['output', 'changes'] as const).map(view => <button key={view} role="tab" aria-selected={taskView === view} className={taskView === view ? 'active' : ''} onClick={() => onTaskView(view)}>{view === 'output' ? 'Agent output' : 'Changes'}</button>)}
+          </div>
+          <strong>{selected.title}</strong>{selected.error && <span className="log-error"><CircleAlert size={12} />{selected.error.split('\n')[0]}</span>}</div>
         {(() => {
           const check = checkSummary(selected)
           return check && <div className={`check-strip ${check.status}`} role="status">
@@ -80,7 +127,12 @@ export function BuildCenter({ blueprint, run, projectActivity, selectedId, onSel
           <div><strong>Merge conflict · not merged</strong><p>This node's agent finished, but its changes clash with work already merged into the project, so App Studio did not merge them. Its branch is kept for review. Retry re-runs this node on top of the merged project.</p>
             <ul className="conflict-files" aria-label="Conflicting files">{selected.conflicts.map(file => <li key={file}><code>{file}</code></li>)}</ul></div>
         </div>}
-        <pre ref={logRef}>{selected.log || selected.error || (run ? 'Waiting to start…' : 'Output appears here once the build starts.')}{selected.error && selected.log ? `\n\n${selected.error}` : ''}</pre>
+        {selected.status !== 'conflict' && !!selected.resolvedConflicts?.length && <div className="check-strip resolved" role="status">
+          <GitMerge size={11} />
+          <div><strong>Clash resolved by the agent</strong><p>This node's changes clashed with work already merged into the project. Its agent resolved the conflict in its own worktree, and App Studio merged the work only once no conflict markers remained and the project check did not fail.</p>
+            <ul className="conflict-files" aria-label="Resolved files">{selected.resolvedConflicts.map(file => <li key={file}><code>{file}</code></li>)}</ul></div>
+        </div>}
+        {taskView === 'changes' ? <TaskChanges task={selected} /> : <pre ref={logRef}>{selected.log || selected.error || (run ? 'Waiting to start…' : 'Output appears here once the build starts.')}{selected.error && selected.log ? `\n\n${selected.error}` : ''}</pre>}
       </div>}
     </>}
   </section>

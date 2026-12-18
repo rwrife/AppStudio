@@ -325,12 +325,33 @@ footer > span { display: flex; align-items: center; gap: 7px; }
 .task-card.failed .task-top { color: #ffb4ab; }
 .task-card.conflict { border-color: var(--warning-line); background: var(--warning-bg); }
 .task-card.conflict .task-top, .task-conflict, .check-strip.conflict { color: var(--warning); }
+.task-resolved, .check-strip.resolved { color: var(--success); }
+.task-card .task-resolved { display: flex; align-items: center; gap: 5px; overflow-wrap: anywhere; }
 .task-card.skipped, .task-card.cancelled { opacity: .55; }
 .log-panel { margin-top: 16px; flex: 1; min-height: 200px; display: flex; flex-direction: column; border: 1px solid #3d3030; border-radius: 9px; overflow: hidden; background: #0f0b0b; }
 .log-heading { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid #2f2424; background: #181212; }
 .log-heading .section-kicker { margin: 0; }
 .log-heading strong { font-size: 11px; font-weight: 550; }
 .log-error { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 10px; color: #ffb4ab; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Task details: Agent output / Changes */
+.log-tabs { display: flex; gap: 14px; }
+.log-tabs button { padding: 2px 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; font-size: 10px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); }
+.log-tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
+.log-tabs button:hover:not(:disabled) { background: none; color: var(--accent); }
+.diff-summary.merged { color: var(--success); }
+.diff-summary.unmerged { color: var(--warning); }
+.diff-note { display: flex; align-items: center; gap: 6px; padding: 10px 14px; font-size: 10px; color: var(--muted); }
+.diff-note.error { color: var(--danger); }
+.diff-files { list-style: none; margin: 0; padding: 6px 14px; max-height: 150px; overflow: auto; border-bottom: 1px solid var(--line); }
+.diff-files li { display: flex; align-items: center; gap: 8px; padding: 2px 0; font-size: 10px; }
+.diff-files code { flex: 1; font-family: "Cascadia Mono", Consolas, monospace; color: var(--text-soft); overflow-wrap: anywhere; }
+.diff-status { width: 14px; text-align: center; font-family: "Cascadia Mono", Consolas, monospace; font-weight: 600; color: var(--muted); }
+.diff-status.s-A, .diff-count ins, .diff-patch .diff-add { color: var(--success); text-decoration: none; }
+.diff-status.s-D, .diff-count del, .diff-patch .diff-del { color: var(--danger); text-decoration: none; }
+.diff-status.s-M, .diff-status.s-T { color: var(--warning); }
+.diff-count { font-family: "Cascadia Mono", Consolas, monospace; color: var(--muted); }
+.diff-patch .diff-hunk { color: var(--muted); }
+.diff-patch .diff-file { color: var(--text); font-weight: 600; }
 .log-panel pre { flex: 1; margin: 0; padding: 12px 14px; overflow: auto; font-family: "Cascadia Mono", Consolas, monospace; font-size: 10.5px; line-height: 1.7; color: #d9c6c3; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 
 /* Build panel */
