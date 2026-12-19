@@ -1,8 +1,8 @@
 import { z } from 'zod'
 
-export const nodeKinds = ['app', 'unspecified', 'feature', 'screen', 'data', 'integration', 'resource', 'ux', 'architecture', 'rule', 'constraint'] as const
+export const nodeKinds = ['app', 'unspecified', 'feature', 'screen', 'data', 'integration', 'resource', 'ux', 'architecture', 'rule', 'constraint', 'scene', 'entity', 'mechanic', 'gamedesign'] as const
 export type NodeKind = typeof nodeKinds[number]
-export const contextKinds: readonly NodeKind[] = ['ux', 'architecture', 'rule', 'constraint']
+export const contextKinds: readonly NodeKind[] = ['ux', 'architecture', 'rule', 'constraint', 'gamedesign']
 export const connectionKinds = ['dependency', 'similar', 'defines', 'references'] as const
 export const resourceModeSchema = z.enum(['managed', 'external'])
 

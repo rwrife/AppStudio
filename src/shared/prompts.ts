@@ -58,6 +58,7 @@ export const answerResponse = z.object({
 
 const jsonOnly = 'Respond with JSON only, no markdown fences or commentary. Do not use tools, read files or run commands.'
 const initialQuestions = 'For the application root, first clarify the core scope, target audience (who), runtime platforms/environments (where), usage workflow (how), and desired look and feel. Tailor every question to this particular idea, not a generic checklist. For example, "I want a calculator" calls for basic vs scientific, desktop vs web/mobile, and any specific visual style; the audience and usage context help decide later details. Ask only for information not already supplied; use these answers to guide later questions and details.'
+const gameKindGuidance = 'For games: scene means a scene or level; entity means a character, enemy, item or other game object; mechanic means a game system such as movement, combat or scoring; gamedesign means game design rules such as the core loop, win/lose conditions and difficulty. Use game kinds only for games.'
 const resourceGuidance = 'Resource nodes describe shared contracts (tables, files, APIs, compute or outputs), not coding tasks. Defines points from the single creating owner to the resource; References points from a consumer to the resource. App/Architecture ownership is implemented by foundation. Other instruction-only references apply to foundation too. Clarify schema, location, lifecycle, access rules and whether the resource is externally provided. Do not invent owners or assume a text mention creates a connection.'
 
 export function analysisPrompt(blueprint: Blueprint, node: MindNode) {
@@ -66,10 +67,11 @@ export function analysisPrompt(blueprint: Blueprint, node: MindNode) {
     node.titleSource === 'auto' ? 'Create a concise, descriptive node title (ideally under five words) from its idea/details. Never use a placeholder such as "New node".'
       : `The user chose the title "${node.title}". Preserve it exactly.`,
     node.kind === 'unspecified'
-      ? 'Choose the best kind: feature, screen, data, integration, resource, ux, architecture, rule, constraint.'
+      ? 'Choose the best kind: feature, screen, data, integration, resource, ux, architecture, rule, constraint, scene, entity, mechanic, gamedesign.'
       : `The user has selected kind "${node.kind}". Preserve it exactly; do not reclassify this node.`,
     'ux means UX design guidance; architecture means technical tooling or architectural decisions; rule means a business rule.',
-    'UX design, architecture, rules and constraints become AGENTS.md instructions, not separate coding tasks.',
+    gameKindGuidance,
+    'UX design, architecture, rules, constraints and game design become AGENTS.md instructions, not separate coding tasks.',
     resourceGuidance,
     'Decide whether important details are missing. Ask zero to five concise follow-up questions only when needed.',
     'Return an empty questions array if the details are sufficient. Never invent questions just to fill a quota.',
@@ -92,7 +94,8 @@ export function answerPrompt(blueprint: Blueprint, node: MindNode, question: Que
     'Ask zero to five new follow-up questions only for important missing or ambiguous details. Do not repeat existing questions, answered or unanswered.',
     'Create zero to five useful child nodes for concrete, separate requirements explicitly supplied by this answer. Do not invent scope or create nodes for every answer.',
     'Do not duplicate existing nodes anywhere in the map. A simple answer may warrant no child nodes or follow-ups.',
-    'Child kinds: feature, screen, data, integration, resource, ux, architecture, rule, constraint. UX design, architecture/tooling, business rules and constraints become AGENTS.md instructions, not code-output tasks.',
+    'Child kinds: feature, screen, data, integration, resource, ux, architecture, rule, constraint, scene, entity, mechanic, gamedesign. UX design, architecture/tooling, business rules, constraints and game design become AGENTS.md instructions, not code-output tasks.',
+    gameKindGuidance,
     resourceGuidance,
     `Existing questions:\n${node.questions.map(item => `- ${item.question}: ${item.answer || '(unanswered)'}`).join('\n')}`,
     nodeContext(blueprint, node.id),
@@ -121,8 +124,9 @@ export function interviewPrompt(blueprint: Blueprint, node: MindNode) {
 export function branchesPrompt(blueprint: Blueprint, node: MindNode) {
   return [
     'You are a product analyst helping a user break an application down as a mind map.',
-    'Suggest the missing child nodes for the focus node. Kinds: feature, screen, data, integration, resource, ux, architecture, rule, constraint.',
-    'UX design, architecture, business rules and constraints are instruction-only nodes, written to AGENTS.md.',
+    'Suggest the missing child nodes for the focus node. Kinds: feature, screen, data, integration, resource, ux, architecture, rule, constraint, scene, entity, mechanic, gamedesign.',
+    'UX design, architecture, business rules, constraints and game design are instruction-only nodes, written to AGENTS.md.',
+    gameKindGuidance,
     resourceGuidance,
     'Suggest 3 to 6 children that do not duplicate existing nodes. Keep titles under 5 words and summaries to one sentence.',
     '',
@@ -228,7 +232,7 @@ export function agentPrompt(blueprint: Blueprint, task: BuildTask, completedTask
     `Put your code in the folder for "${slug(node.title)}" described in APP_STUDIO.md. Other agents are editing other folders at the same time; only touch shared files when unavoidable and keep those edits minimal.`,
     node.summary.trim() ? `Summary: ${node.summary.trim()}` : '',
     node.questions.some(item => item.answer.trim()) ? `Decisions:\n${node.questions.filter(item => item.answer.trim()).map(item => `- ${item.question} → ${item.answer.trim()}`).join('\n')}` : '',
-    context.length ? `Design, architecture, rules and constraints that apply:\n${context.map(item => `- ${item.title}: ${item.summary}`).join('\n')}` : '',
+    context.length ? `Design, architecture, rules, constraints and game design that apply:\n${context.map(item => `- ${item.title}: ${item.summary}`).join('\n')}` : '',
     node.acceptance.length ? `Acceptance criteria (verify each):\n${node.acceptance.map(item => `- ${item}`).join('\n')}` : '',
     resources,
     'Add focused tests where the stack supports them. Finish by summarising what you built and how each acceptance criterion is met.',
