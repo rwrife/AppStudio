@@ -2,10 +2,13 @@ import { blueprintSchema, buildDependencies, contextKinds, executionTaskId, isCo
 
 export const kindLabels: Record<NodeKind, string> = {
   app: 'App', unspecified: 'Auto-detect', feature: 'Feature', screen: 'Screen', data: 'Data', integration: 'Integration', resource: 'Resource',
-  ux: 'UX design', architecture: 'Architecture', rule: 'Business rule', constraint: 'Constraint'
+  ux: 'UX design', architecture: 'Architecture', rule: 'Business rule', constraint: 'Constraint',
+  scene: 'Scene', entity: 'Entity', mechanic: 'Mechanic', gamedesign: 'Game design'
 }
 
 export { contextKinds } from './types'
+/** Inferred game build order: scenes use the mechanics and entities they stage, and mechanics act on entities. */
+const gameInputKinds: Partial<Record<NodeKind, NodeKind[]>> = { scene: ['entity', 'mechanic'], mechanic: ['entity'] }
 export const isBuildable = isCodeNode
 export const connectionLabels = { dependency: 'input/output', similar: 'similar', defines: 'defines', references: 'references' } as const
 
@@ -155,7 +158,8 @@ export function nodeContext(blueprint: Blueprint, nodeId: string) {
 
 /**
  * Turns the specification graph into an execution graph: one coordinator foundation task, one sub-agent per
- * buildable node (data before the features and screens that use it, parents before children), and a final
+ * buildable node (data before the features and screens that use it, parents before children; in games, entities
+ * before the mechanics and scenes that use them, and mechanics before scenes), and a final
  * coordinator integration pass that reconciles seams between agents.
  */
 export function planBuild(blueprint: Blueprint): BuildTask[] {
@@ -183,7 +187,9 @@ export function planBuild(blueprint: Blueprint): BuildTask[] {
     const current = byId.get(`agent-${node.id}`)!
     const isData = node.kind === 'data'
     const parent = ancestorsOf(blueprint, node.id).reverse().find(item => buildableIds.has(item.id) && (item.kind === 'data') === isData)
-    const inferred = [...(parent ? [`agent-${parent.id}`] : []), ...(isData ? [] : dataTasks)]
+    // Game ordering never makes a node wait for its own descendants; parent-before-child ordering wins there.
+    const gameInputs = buildable.filter(other => gameInputKinds[node.kind]?.includes(other.kind) && !ancestorsOf(blueprint, other.id).some(item => item.id === node.id))
+    const inferred = [...(parent ? [`agent-${parent.id}`] : []), ...(isData ? [] : dataTasks), ...gameInputs.map(other => `agent-${other.id}`)]
     for (const dep of inferred) if (!current.dependsOn.includes(dep) && !reaches(dep, current.id)) current.dependsOn.push(dep)
   }
   const integrate = task(root.id, 'Integrate & verify', 'coordinator', agents.length ? agents.map(item => item.id) : ['foundation'])

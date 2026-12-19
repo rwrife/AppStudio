@@ -88,7 +88,7 @@ export function BuildCenter({ blueprint, run, projectActivity, selectedId, onSel
     </div>
     {!blueprint ? <div className="viewport"><div className="empty-viewport"><h2>Nothing to build yet.</h2><p>Create a blueprint first.</p></div></div> : <>
       {!run && <p className="plan-note">The coordinator lays the foundation, code-output nodes build in dependency order, then the coordinator integrates and verifies. Input/output links and resource ownership take priority over default data-first and parent-first ordering. Defines assigns a resource's creator; References waits for it. Similarity adds no dependencies.</p>}
-      <p className="plan-note">{blueprint.nodes.filter(node => contextKinds.includes(node.kind)).length} instruction-only nodes go to <b>AGENTS.md</b> for current and future tasks. UX design, architecture, business rules and constraints do not run coding sub-agents.</p>
+      <p className="plan-note">{blueprint.nodes.filter(node => contextKinds.includes(node.kind)).length} instruction-only nodes go to <b>AGENTS.md</b> for current and future tasks. UX design, architecture, business rules, constraints and game design do not run coding sub-agents.</p>
       {projectActivity && <ProjectOutput activity={projectActivity} />}
       {blueprint.nodes.some(node => node.kind === 'resource') && <p className="plan-note">Resource contracts also go to <b>AGENTS.md</b>, without separate agents. App/Architecture owners create resources in foundation; code-output owners create them in their own tasks. External resources are not provisioned or verified by App Studio.</p>}
       <div className="phases">

@@ -97,6 +97,34 @@ test('instruction-only nodes do not get coding agents, even when they have code-
   assert.deepEqual(planBuild(bp).map(item => item.id), ['foundation', 'agent-screen', 'integrate'])
 })
 
+test('game kinds: data, then entities, then mechanics, then scenes; game design is instruction-only', () => {
+  const bp = blueprint([node('root', null, 'app'), node('level', 'root', 'scene'), node('hero', 'root', 'entity'), node('jump', 'root', 'mechanic'), node('save', 'root', 'data'), node('loop', 'root', 'gamedesign')])
+  const tasks = planBuild(bp)
+  assert.deepEqual(tasks.map(item => item.id), ['foundation', 'agent-level', 'agent-hero', 'agent-jump', 'agent-save', 'integrate'])
+  const byId = Object.fromEntries(tasks.map(item => [item.id, item]))
+  assert.deepEqual(new Set(byId['agent-hero'].dependsOn), new Set(['foundation', 'agent-save']))
+  assert.deepEqual(new Set(byId['agent-jump'].dependsOn), new Set(['foundation', 'agent-save', 'agent-hero']))
+  assert.deepEqual(new Set(byId['agent-level'].dependsOn), new Set(['foundation', 'agent-save', 'agent-hero', 'agent-jump']))
+  assert.equal(tasks[1].title, 'Scene: level')
+  assert.deepEqual(runnableTasks(tasks.map(item => item.id === 'foundation' ? { ...item, status: 'done' } : item)).map(item => item.id), ['agent-save'])
+})
+
+test('game ordering never makes a scene wait for its own entities or undo explicit dependencies', () => {
+  const bp = blueprint([node('root', null, 'app'), node('level', 'root', 'scene'), node('boss', 'level', 'entity'), node('hero', 'root', 'entity'), node('combat', 'root', 'mechanic')])
+  bp.connections = [{ id: 'dep', kind: 'dependency', sourceId: 'combat', targetId: 'hero' }]
+  const byId = Object.fromEntries(planBuild(bp).map(item => [item.id, item]))
+  assert.deepEqual(new Set(byId['agent-boss'].dependsOn), new Set(['foundation', 'agent-level']))
+  assert.deepEqual(new Set(byId['agent-level'].dependsOn), new Set(['foundation', 'agent-hero', 'agent-combat']))
+  assert.deepEqual(new Set(byId['agent-hero'].dependsOn), new Set(['foundation', 'agent-combat']))
+  assert.deepEqual(new Set(byId['agent-combat'].dependsOn), new Set(['foundation']), 'explicit combat -> hero wins over inferred hero -> combat')
+})
+
+test('legacy blueprints without game kinds still parse and plan unchanged', () => {
+  const bp = blueprint([node('root', null, 'app'), node('a', 'root', 'feature'), node('d', 'root', 'data')])
+  assert.equal(blueprintSchema.safeParse(bp).success, true)
+  assert.deepEqual(planBuild(bp).map(item => [item.id, item.dependsOn]), [['foundation', []], ['agent-a', ['foundation', 'agent-d']], ['agent-d', ['foundation']], ['integrate', ['agent-a', 'agent-d']]])
+})
+
 test('explicit producer-to-consumer dependencies control build order; similarity does not', () => {
   const bp = blueprint([node('root', null, 'app'), node('open', 'root', 'feature'), node('save', 'root', 'feature'), node('copy', 'root', 'feature')])
   bp.connections = [

@@ -175,6 +175,18 @@ try {
   await call('connection_add', { connection: { sourceId: archId, targetId: resourceId, kind: 'defines' } })
   assert.deepEqual((await state()).desktop.plan.find(task => task.nodeId === saveId).dependsOn, ['foundation'])
   await call('node_delete', { nodeId: archId, confirm: true })
+  // Game kinds are accepted by MCP, drawn with their own card style and ordered entity -> mechanic -> scene.
+  const heroId = (await call('node_add', { parentId: rootId, kind: 'entity', title: 'Hero' })).result.nodeId
+  const jumpId = (await call('node_add', { parentId: rootId, kind: 'mechanic', title: 'Jumping' })).result.nodeId
+  const levelId = (await call('node_add', { parentId: rootId, kind: 'scene', title: 'First level' })).result.nodeId
+  const loopId = (await call('node_add', { parentId: rootId, kind: 'gamedesign', title: 'Core loop' })).result.nodeId
+  await expect(page.locator('.mind-card.kind-scene')).toHaveCount(1)
+  await expect(page.locator('.mind-card.kind-gamedesign')).toHaveCount(1)
+  const gamePlan = (await state()).desktop.plan
+  assert.ok(gamePlan.find(task => task.nodeId === jumpId).dependsOn.includes(`agent-${heroId}`))
+  assert.ok(gamePlan.find(task => task.nodeId === levelId).dependsOn.includes(`agent-${jumpId}`))
+  assert.ok(!gamePlan.some(task => task.nodeId === loopId), 'game design is instruction-only')
+  for (const nodeId of [heroId, jumpId, levelId, loopId]) await call('node_delete', { nodeId, confirm: true })
   assert.equal((await state()).desktop.resourceProblems[0].nodeId, resourceId)
   await call('connection_add', { connection: { sourceId: storageId, targetId: resourceId, kind: 'defines' } })
   await call('desktop_dismiss_error')

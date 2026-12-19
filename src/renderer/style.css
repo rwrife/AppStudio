@@ -50,6 +50,14 @@
   --node-rule-border: #bc9a65;
   --node-constraint-bg: #252624;
   --node-constraint-border: #92978d;
+  --node-scene-bg: #1d261d;
+  --node-scene-border: #79a873;
+  --node-entity-bg: #2b2019;
+  --node-entity-border: #cf8e62;
+  --node-mechanic-bg: #22213a;
+  --node-mechanic-border: #9590d6;
+  --node-gamedesign-bg: #2e1e24;
+  --node-gamedesign-border: #cf7f93;
   --connection-dependency: #b6a1e3;
   --connection-similar: #83bcb6;
   --connection-defines: var(--node-resource-border);
@@ -235,7 +243,11 @@ footer > span { display: flex; align-items: center; gap: 7px; }
 .mind-card.kind-architecture { --kind-bg: var(--node-architecture-bg); --kind-border: var(--node-architecture-border); }
 .mind-card.kind-rule { --kind-bg: var(--node-rule-bg); --kind-border: var(--node-rule-border); }
 .mind-card.kind-constraint { --kind-bg: var(--node-constraint-bg); --kind-border: var(--node-constraint-border); }
-.mind-card.kind-ux, .mind-card.kind-architecture, .mind-card.kind-rule, .mind-card.kind-constraint { border-style: dashed; }
+.mind-card.kind-scene { --kind-bg: var(--node-scene-bg); --kind-border: var(--node-scene-border); }
+.mind-card.kind-entity { --kind-bg: var(--node-entity-bg); --kind-border: var(--node-entity-border); }
+.mind-card.kind-mechanic { --kind-bg: var(--node-mechanic-bg); --kind-border: var(--node-mechanic-border); }
+.mind-card.kind-gamedesign { --kind-bg: var(--node-gamedesign-bg); --kind-border: var(--node-gamedesign-border); }
+.mind-card.kind-ux, .mind-card.kind-architecture, .mind-card.kind-rule, .mind-card.kind-constraint, .mind-card.kind-gamedesign { border-style: dashed; }
 .mind-card.is-selected { outline: 2px solid var(--accent); outline-offset: 3px; }
 .mind-card.status-building { animation: pulse 1.6s ease-in-out infinite; }
 .mind-card-tags { display: flex; justify-content: space-between; align-items: center; font-size: 8px; letter-spacing: 1.3px; color: #c4a19d; margin-bottom: 9px; }

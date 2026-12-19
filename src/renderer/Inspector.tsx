@@ -32,7 +32,11 @@ const kindHelp: Record<MindNode['kind'], string> = {
   ux: 'UX and visual design guidance. Written to AGENTS.md for current and future tasks, not built by a coding agent.',
   architecture: 'Technical tooling and architectural decisions. Written to AGENTS.md, not built by a coding agent.',
   rule: 'A business rule. Written to AGENTS.md as instructions, not built by a coding agent.',
-  constraint: 'A limit such as platform, privacy or performance. Written to AGENTS.md as instructions.'
+  constraint: 'A limit such as platform, privacy or performance. Written to AGENTS.md as instructions.',
+  scene: 'A game scene or level. Built by its own sub-agent after the entities and mechanics it stages.',
+  entity: 'A character, enemy, item or other game object. Built by its own sub-agent after the data it needs.',
+  mechanic: 'A game system such as movement, combat, scoring or physics. Built after the entities it acts on.',
+  gamedesign: 'Game design rules: core loop, win and lose conditions, difficulty and feel. Written to AGENTS.md, not built by a coding agent.'
 }
 
 export function Inspector({ node, blueprint, locked, busy, onChange, onAnalyze, onAnswer, onConnect, onDisconnect, onInterview, onDraftCriteria, onSuggest, onDelete, onAddChild }: Props) {

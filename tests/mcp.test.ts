@@ -22,6 +22,8 @@ test('partial tool edits preserve omitted values and legacy settings default MCP
   assert.deepEqual(desktopCommandSchema.parse({ action: 'settings_update', patch: { selectedModel: { local: 'model' } } }),
     { action: 'settings_update', patch: { selectedModel: { local: 'model' } } })
   assert.equal(parseSettings({}).mcpEnabled, false)
+  for (const kind of ['scene', 'entity', 'mechanic', 'gamedesign'] as const)
+    assert.equal(desktopCommandSchema.parse({ action: 'node_add', parentId: 'root', kind, title: kind }).action, 'node_add')
   assert.equal(parseSettings({ mcpEnabled: true }).mcpEnabled, true)
   assert.equal(parseSettings({ mcpEnabled: 'yes' }).mcpEnabled, false)
 })
