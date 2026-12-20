@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, ListChecks, MessageCircleQuestion, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react'
 import { completeness, descendantIds, hasCurrentAnalysis, isBuildable, kindLabels } from '../shared/plan'
-import { canDefineResource, executionTaskId, nodeKinds, resourceOwner, type Blueprint, type MindNode, type NodeConnection } from '../shared/types'
+import { canDefineResource, executionTaskId, isResourceNode, nodeKinds, resourceOwner, type Blueprint, type MindNode, type NodeConnection } from '../shared/types'
 import { statusLabels } from './MindMap'
 
 interface Props {
@@ -36,7 +36,9 @@ const kindHelp: Record<MindNode['kind'], string> = {
   scene: 'A game scene or level. Built by its own sub-agent after the entities and mechanics it stages.',
   entity: 'A character, enemy, item or other game object. Built by its own sub-agent after the data it needs.',
   mechanic: 'A game system such as movement, combat, scoring or physics. Built after the entities it acts on.',
-  gamedesign: 'Game design rules: core loop, win and lose conditions, difficulty and feel. Written to AGENTS.md, not built by a coding agent.'
+  gamedesign: 'Game design rules: core loop, win and lose conditions, difficulty and feel. Written to AGENTS.md, not built by a coding agent.',
+  asset: 'A shared game asset contract: sprites, models, textures or fonts with their format and size. Defines assigns its creator; References makes scenes and entities wait for it. No separate agent.',
+  audio: 'A shared audio contract: music or sound effects with their format and triggers. Defines assigns its creator; References makes consumers wait for it. No separate agent.'
 }
 
 export function Inspector({ node, blueprint, locked, busy, onChange, onAnalyze, onAnswer, onConnect, onDisconnect, onInterview, onDraftCriteria, onSuggest, onDelete, onAddChild }: Props) {
@@ -56,7 +58,7 @@ export function Inspector({ node, blueprint, locked, busy, onChange, onAnalyze, 
   }
   const isRoot = node.parentId === null
   const analyzed = hasCurrentAnalysis(node)
-  const owner = node.kind === 'resource' ? resourceOwner(blueprint, node.id) : undefined
+  const owner = isResourceNode(node) ? resourceOwner(blueprint, node.id) : undefined
   const updateQuestion = (id: string, answer: string) => onChange({ questions: node.questions.map(item => item.id === id ? { ...item, answer } : item) })
 
   return <div className="inspector">
@@ -72,12 +74,12 @@ export function Inspector({ node, blueprint, locked, busy, onChange, onAnalyze, 
     <div className="progress-track"><span style={{ width: `${score.percent}%` }} /></div>
 
     {!isRoot && <>
-      <label className="field-label" htmlFor="kind">Node type<span>{isBuildable(node) ? 'Code output' : node.kind === 'resource' ? 'Shared contract' : 'AGENTS.md instructions'}</span></label>
+      <label className="field-label" htmlFor="kind">Node type<span>{isBuildable(node) ? 'Code output' : isResourceNode(node) ? 'Shared contract' : 'AGENTS.md instructions'}</span></label>
       <select id="kind" value={node.kind} disabled={locked} onChange={event => onChange({ kind: event.target.value as MindNode['kind'] })}>
         {nodeKinds.filter(kind => kind !== 'app').map(kind => <option key={kind} value={kind}>{kindLabels[kind]}</option>)}
       </select>
     </>}
-    {node.kind === 'resource' && <>
+    {isResourceNode(node) && <>
       <label className="field-label" htmlFor="resource-mode">Resource provision</label>
       <select id="resource-mode" value={node.resourceMode ?? 'managed'} disabled={locked}
         onChange={event => onChange({ resourceMode: event.target.value as MindNode['resourceMode'] })}>
@@ -120,7 +122,7 @@ export function Inspector({ node, blueprint, locked, busy, onChange, onAnalyze, 
 
     {!isRoot && <div className="output-section">
       <div className="section-heading"><h3><ListChecks size={15} />Acceptance criteria</h3><small>{score.criteria}</small></div>
-      <p className="fine-print">{isBuildable(node) ? 'How the agent proves this node is done. A node is only marked built when its agent finishes.' : node.kind === 'resource'
+      <p className="fine-print">{isBuildable(node) ? 'How the agent proves this node is done. A node is only marked built when its agent finishes.' : isResourceNode(node)
         ? 'The shared schema, location, lifecycle and access rules its owner and consumers must follow. This contract does not run its own agent.'
         : 'Checks that future tasks should meet when following these instructions. This node does not produce code.'}</p>
       <div className="criteria">
@@ -154,7 +156,7 @@ function Connections({ node, blueprint, locked, onChange, onConnect, onDisconnec
   const [targetId, setTargetId] = useState('')
   const descendants = descendantIds(blueprint, node.id)
   const links = blueprint.connections.filter(link => link.sourceId === node.id || link.targetId === node.id)
-  const isResource = node.kind === 'resource'
+  const isResource = isResourceNode(node)
   const allowed: NodeConnection['kind'][] = ['similar', ...(isBuildable(node) ? ['dependency' as const] : []),
     ...(canDefineResource(node) || (isResource && node.resourceMode !== 'external') ? ['defines' as const] : []), 'references']
   const effectiveKind = allowed.includes(kind) ? kind : 'similar'
@@ -162,8 +164,8 @@ function Connections({ node, blueprint, locked, onChange, onConnect, onDisconnec
     if (item.id === node.id) return false
     if (effectiveKind === 'similar') return true
     if (effectiveKind === 'dependency') return isBuildable(item)
-    if (isResource) return effectiveKind === 'defines' ? canDefineResource(item) : item.kind !== 'resource'
-    return item.kind === 'resource' && (effectiveKind !== 'defines' || item.resourceMode !== 'external')
+    if (isResource) return effectiveKind === 'defines' ? canDefineResource(item) : !isResourceNode(item)
+    return isResourceNode(item) && (effectiveKind !== 'defines' || item.resourceMode !== 'external')
   })
   const target = candidates.find(item => item.id === targetId)
   const name = (id: string) => blueprint.nodes.find(item => item.id === id)?.title ?? id

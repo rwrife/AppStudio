@@ -58,6 +58,10 @@
   --node-mechanic-border: #9590d6;
   --node-gamedesign-bg: #2e1e24;
   --node-gamedesign-border: #cf7f93;
+  --node-asset-bg: #2a2619;
+  --node-asset-border: #c9b25c;
+  --node-audio-bg: #1b2430;
+  --node-audio-border: #6fa3c9;
   --connection-dependency: #b6a1e3;
   --connection-similar: #83bcb6;
   --connection-defines: var(--node-resource-border);
@@ -239,6 +243,8 @@ footer > span { display: flex; align-items: center; gap: 7px; }
 .mind-card.kind-screen { --kind-bg: var(--node-screen-bg); --kind-border: var(--node-screen-border); }
 .mind-card.kind-integration { --kind-bg: var(--node-integration-bg); --kind-border: var(--node-integration-border); }
 .mind-card.kind-resource { --kind-bg: var(--node-resource-bg); --kind-border: var(--node-resource-border); border-style: dashed; }
+.mind-card.kind-asset { --kind-bg: var(--node-asset-bg); --kind-border: var(--node-asset-border); border-style: dashed; }
+.mind-card.kind-audio { --kind-bg: var(--node-audio-bg); --kind-border: var(--node-audio-border); border-style: dashed; }
 .mind-card.kind-ux { --kind-bg: var(--node-ux-bg); --kind-border: var(--node-ux-border); }
 .mind-card.kind-architecture { --kind-bg: var(--node-architecture-bg); --kind-border: var(--node-architecture-border); }
 .mind-card.kind-rule { --kind-bg: var(--node-rule-bg); --kind-border: var(--node-rule-border); }

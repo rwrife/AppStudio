@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef } from 'react'
 import { Background, BackgroundVariant, Controls, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow, type Edge, type Node, type NodeProps } from '@xyflow/react'
 import { Plus } from 'lucide-react'
 import { completeness, connectionLabels, contextKinds, hasCurrentAnalysis, kindLabels } from '../shared/plan'
-import type { Blueprint, MindNode } from '../shared/types'
+import { isResourceNode, type Blueprint, type MindNode } from '../shared/types'
 import type { MapControl } from '../shared/automation'
 
 type CardData = { node: MindNode; canAdd: boolean; onAddChild: (id: string) => void }
@@ -21,7 +21,7 @@ const MindCard = memo(function MindCard({ data, selected }: NodeProps<CardNode>)
     <div className="mind-card-meter" aria-label={`${score.percent}% detailed`}><span style={{ width: `${score.percent}%` }} /></div>
     <small>{score.asked ? `${score.answered}/${score.asked} answered` : hasCurrentAnalysis(node) && node.analysis?.noFollowUps ? 'No follow-ups needed' : 'Not analyzed yet'} · {score.criteria} criteria</small>
     {contextKinds.includes(node.kind) && <small className="instruction-marker">AGENTS.md instructions</small>}
-    {node.kind === 'resource' && <small className="instruction-marker">{node.resourceMode === 'external' ? 'External resource' : 'Shared resource contract'} · no agent</small>}
+    {isResourceNode(node) && <small className="instruction-marker">{node.resourceMode === 'external' ? 'External resource' : 'Shared resource contract'} · no agent</small>}
     <Handle type="source" position={Position.Right} className="add-child nodrag" role="button" tabIndex={0} aria-disabled={!data.canAdd}
       isConnectableStart={data.canAdd} isConnectableEnd={false}
       title={data.canAdd ? 'Click to add a child. Drag to empty space to place a child, or onto a node to link it.' : 'This blueprint has reached the 400-node limit.'}

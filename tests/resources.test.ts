@@ -23,6 +23,27 @@ const fixture = (): Blueprint => ({
   connections: [link('defines', 'storage', 'foobar'), link('references', 'save', 'foobar'), link('references', 'open', 'foobar')]
 })
 
+test('game Asset and Audio nodes are resource contracts: scenes wait for the entities that create them', () => {
+  const bp: Blueprint = {
+    id: 'bp', name: 'Game', createdAt: '', updatedAt: '', outputDir: '',
+    nodes: [node('root', 'app'), node('level', 'scene'), node('hero', 'entity'), node('sprites', 'asset'), node('music', 'audio'), node('theme', 'audio')],
+    connections: [link('defines', 'hero', 'sprites'), link('references', 'level', 'sprites'), link('defines', 'level', 'music'), link('references', 'hero', 'music')]
+  }
+  bp.nodes.find(item => item.id === 'theme')!.resourceMode = 'external'
+  assert.equal(blueprintSchema.safeParse(bp).success, false, 'hero -> music and music owner level -> hero sprites form a cycle')
+  bp.connections.pop()
+  const tasks = planBuild(bp)
+  assert.deepEqual(tasks.map(item => item.id), ['foundation', 'agent-level', 'agent-hero', 'integrate'], 'no asset or audio agents')
+  assert.ok(tasks.find(item => item.id === 'agent-level')!.dependsOn.includes('agent-hero'))
+  assert.deepEqual(resourceProblems(bp), [])
+  delete bp.nodes.find(item => item.id === 'theme')!.resourceMode
+  assert.deepEqual(resourceProblems(bp).map(item => item.message), ['Audio "theme" needs one Defines owner or must be marked Externally provided.'])
+  assert.equal(blueprintSchema.safeParse({ ...bp, connections: [...bp.connections, link('references', 'sprites', 'music')] }).success, false, 'assets cannot reference resources')
+  assert.match(mergeAgentInstructions('', bp), /## Asset: sprites \[sprites\][\s\S]*## Audio: music/)
+  for (const kind of ['asset', 'audio'] as const)
+    assert.equal(desktopCommandSchema.parse({ action: 'node_add', parentId: 'root', kind, title: kind, resourceMode: 'external' }).action, 'node_add')
+})
+
 test('resource contracts have one creator and many consumers, but no resource agent', () => {
   const bp = fixture()
   bp.connections.push(link('references', 'storage', 'foobar'))
