@@ -186,7 +186,18 @@ try {
   assert.ok(gamePlan.find(task => task.nodeId === jumpId).dependsOn.includes(`agent-${heroId}`))
   assert.ok(gamePlan.find(task => task.nodeId === levelId).dependsOn.includes(`agent-${jumpId}`))
   assert.ok(!gamePlan.some(task => task.nodeId === loopId), 'game design is instruction-only')
-  for (const nodeId of [heroId, jumpId, levelId, loopId]) await call('node_delete', { nodeId, confirm: true })
+  // Asset and Audio are resource contracts: no agent; consumers wait for the creator.
+  const spritesId = (await call('node_add', { parentId: rootId, kind: 'asset', title: 'Hero sprites', summary: '32x32 PNG sprite sheet.' })).result.nodeId
+  const musicId = (await call('node_add', { parentId: rootId, kind: 'audio', title: 'Theme music', resourceMode: 'external' })).result.nodeId
+  await call('connection_add', { connection: { sourceId: heroId, targetId: spritesId, kind: 'defines' } })
+  await call('connection_add', { connection: { sourceId: levelId, targetId: spritesId, kind: 'references' } })
+  await call('connection_add', { connection: { sourceId: levelId, targetId: musicId, kind: 'references' } })
+  await expect(page.locator('.mind-card.kind-asset')).toHaveCount(1)
+  await expect(page.locator('.mind-card.kind-audio')).toHaveCount(1)
+  const assetPlan = (await state()).desktop.plan
+  assert.ok(!assetPlan.some(task => task.nodeId === spritesId || task.nodeId === musicId), 'assets and audio have no agents')
+  assert.ok(assetPlan.find(task => task.nodeId === levelId).dependsOn.includes(`agent-${heroId}`))
+  for (const nodeId of [spritesId, musicId, heroId, jumpId, levelId, loopId]) await call('node_delete', { nodeId, confirm: true })
   assert.equal((await state()).desktop.resourceProblems[0].nodeId, resourceId)
   await call('connection_add', { connection: { sourceId: storageId, targetId: resourceId, kind: 'defines' } })
   await call('desktop_dismiss_error')

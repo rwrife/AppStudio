@@ -7,7 +7,7 @@ import { BuildCenter, BuildPanel, type TaskView } from './BuildView'
 import { SettingsModal } from './SettingsModal'
 import { blueprintGaps, completeness, defaultConnection, descendantIds, kindLabels, planBuild, resourceProblems, resourceState } from '../shared/plan'
 import { childPosition, tidyLayout } from '../shared/layout'
-import { blueprintSchema, type Blueprint, type BranchSuggestion, type MindNode, type NodeConnection, type NodeKind, type ProjectAction, type ProviderInfo, type Snapshot } from '../shared/types'
+import { blueprintSchema, resourceKinds, type Blueprint, type BranchSuggestion, type MindNode, type NodeConnection, type NodeKind, type ProjectAction, type ProviderInfo, type Snapshot } from '../shared/types'
 import { desktopCommandSchema, type DesktopCommand, type MapControl } from '../shared/automation'
 
 export const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
@@ -117,7 +117,7 @@ export function App() {
 
   const updateNode = useCallback((id: string, patch: Partial<MindNode>) => {
     commit(blueprint => ({ ...blueprint, name: blueprint.nameSource !== 'manual' && blueprint.nodes.find(node => node.id === id)?.parentId === null && patch.title ? patch.title : blueprint.name, nodes: blueprint.nodes.map(node => node.id === id ? { ...node, ...patch,
-      ...(patch.kind && patch.kind !== 'resource' && patch.resourceMode === undefined ? { resourceMode: undefined } : {}),
+      ...(patch.kind && !resourceKinds.includes(patch.kind) && patch.resourceMode === undefined ? { resourceMode: undefined } : {}),
       ...(['title', 'summary', 'kind', 'parentId', 'resourceMode'].some(key => key in patch) ? { analysis: undefined } : {}) } : node) }))
   }, [commit])
 

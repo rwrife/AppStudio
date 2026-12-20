@@ -1,8 +1,11 @@
 import { z } from 'zod'
 
-export const nodeKinds = ['app', 'unspecified', 'feature', 'screen', 'data', 'integration', 'resource', 'ux', 'architecture', 'rule', 'constraint', 'scene', 'entity', 'mechanic', 'gamedesign'] as const
+export const nodeKinds = ['app', 'unspecified', 'feature', 'screen', 'data', 'integration', 'resource', 'ux', 'architecture', 'rule', 'constraint', 'scene', 'entity', 'mechanic', 'gamedesign', 'asset', 'audio'] as const
 export type NodeKind = typeof nodeKinds[number]
 export const contextKinds: readonly NodeKind[] = ['ux', 'architecture', 'rule', 'constraint', 'gamedesign']
+/** Shared-contract kinds: no agent of their own; created by one Defines owner and used through References. Asset and Audio are game resources. */
+export const resourceKinds: readonly NodeKind[] = ['resource', 'asset', 'audio']
+export const isResourceNode = (node: Pick<MindNode, 'kind'>) => resourceKinds.includes(node.kind)
 export const connectionKinds = ['dependency', 'similar', 'defines', 'references'] as const
 export const resourceModeSchema = z.enum(['managed', 'external'])
 
@@ -54,13 +57,13 @@ export type NodeConnection = z.infer<typeof connectionSchema>
 type BlueprintGraph = { nodes: MindNode[]; connections: NodeConnection[] }
 
 export const isCodeNode = (node: Pick<MindNode, 'kind'>) =>
-  node.kind !== 'app' && node.kind !== 'resource' && !contextKinds.includes(node.kind)
+  node.kind !== 'app' && !isResourceNode(node) && !contextKinds.includes(node.kind)
 
 export const canDefineResource = (node: Pick<MindNode, 'kind'>) =>
   isCodeNode(node) || node.kind === 'app' || node.kind === 'architecture'
 
 export const executionTaskId = (node: MindNode) =>
-  node.kind === 'resource' ? undefined : isCodeNode(node) ? `agent-${node.id}` : 'foundation'
+  isResourceNode(node) ? undefined : isCodeNode(node) ? `agent-${node.id}` : 'foundation'
 
 export function resourceOwner(blueprint: BlueprintGraph, resourceId: string) {
   const link = blueprint.connections.find(item => item.kind === 'defines' && item.targetId === resourceId)
@@ -77,7 +80,7 @@ export function buildDependencies(blueprint: BlueprintGraph) {
     if (!source || !target) continue
     if (link.kind === 'dependency' && isCodeNode(source) && isCodeNode(target))
       dependencies.get(`agent-${target.id}`)!.add(`agent-${source.id}`)
-    if (link.kind === 'references' && target.kind === 'resource' && target.resourceMode !== 'external') {
+    if (link.kind === 'references' && isResourceNode(target) && target.resourceMode !== 'external') {
       const owner = resourceOwner(blueprint, target.id)
       const producer = owner && executionTaskId(owner), consumer = executionTaskId(source)
       if (producer && consumer && producer !== consumer) dependencies.get(consumer)?.add(producer)
@@ -102,7 +105,7 @@ export const blueprintSchema = z.object({
   if (blueprint.nodes.filter(node => node.parentId === null).length !== 1) problem('A blueprint needs exactly one root node.')
   for (const node of blueprint.nodes) {
     if ((node.parentId === null) !== (node.kind === 'app')) problem('Only the root node can have the App type.')
-    if (node.kind !== 'resource' && node.resourceMode !== undefined) problem('Only Resource nodes can have a resource provision mode.')
+    if (!isResourceNode(node) && node.resourceMode !== undefined) problem('Only Resource, Asset and Audio nodes can have a resource provision mode.')
     const seen = new Set([node.id])
     let parentId = node.parentId
     while (parentId) {
@@ -130,8 +133,8 @@ export const blueprintSchema = z.object({
         problem('Input/output dependencies connect code-output nodes. Use Defines and References for resources.')
     }
     if (link.kind === 'defines' || link.kind === 'references') {
-      if (target.kind !== 'resource' || source.kind === 'resource')
-        problem('Defines and References must point from a non-resource node to a Resource node.')
+      if (!isResourceNode(target) || isResourceNode(source))
+        problem('Defines and References must point from a non-resource node to a Resource, Asset or Audio node.')
       if (link.kind === 'defines') {
         if (!canDefineResource(source)) problem('Only code-output, App or Architecture nodes can define a resource.')
         if (target.resourceMode === 'external') problem('Externally provided resources cannot have a Defines owner.')

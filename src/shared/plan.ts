@@ -1,9 +1,9 @@
-import { blueprintSchema, buildDependencies, contextKinds, executionTaskId, isCodeNode, resourceOwner, type Blueprint, type BuildRun, type BuildTask, type MindNode, type NodeConnection, type NodeKind, type Verification } from './types'
+import { blueprintSchema, buildDependencies, contextKinds, executionTaskId, isCodeNode, isResourceNode, resourceOwner, type Blueprint, type BuildRun, type BuildTask, type MindNode, type NodeConnection, type NodeKind, type Verification } from './types'
 
 export const kindLabels: Record<NodeKind, string> = {
   app: 'App', unspecified: 'Auto-detect', feature: 'Feature', screen: 'Screen', data: 'Data', integration: 'Integration', resource: 'Resource',
   ux: 'UX design', architecture: 'Architecture', rule: 'Business rule', constraint: 'Constraint',
-  scene: 'Scene', entity: 'Entity', mechanic: 'Mechanic', gamedesign: 'Game design'
+  scene: 'Scene', entity: 'Entity', mechanic: 'Mechanic', gamedesign: 'Game design', asset: 'Asset', audio: 'Audio'
 }
 
 export { contextKinds } from './types'
@@ -20,27 +20,27 @@ export function defaultConnection(blueprint: Blueprint, link: Omit<NodeConnectio
 }
 
 export function resourceProblems(blueprint: Blueprint) {
-  return blueprint.nodes.filter(node => node.kind === 'resource' && node.resourceMode !== 'external' && !resourceOwner(blueprint, node.id))
-    .map(node => ({ nodeId: node.id, message: `Resource "${node.title}" needs one Defines owner or must be marked Externally provided.` }))
+  return blueprint.nodes.filter(node => isResourceNode(node) && node.resourceMode !== 'external' && !resourceOwner(blueprint, node.id))
+    .map(node => ({ nodeId: node.id, message: `${kindLabels[node.kind]} "${node.title}" needs one Defines owner or must be marked Externally provided.` }))
 }
 
 export function resourceState(blueprint: Blueprint) {
   const links = blueprint.connections.filter(link => link.kind === 'defines' || link.kind === 'references')
   const related = new Set(links.map(link => link.sourceId))
   return JSON.stringify([
-    blueprint.nodes.filter(node => node.kind === 'resource' || related.has(node.id))
+    blueprint.nodes.filter(node => isResourceNode(node) || related.has(node.id))
       .map(({ id, kind, parentId, title, summary, questions, acceptance, resourceMode }) => ({ id, kind, parentId, title, summary, questions, acceptance, resourceMode })),
     links
   ])
 }
 
 export function resourceContracts(blueprint: Blueprint) {
-  return blueprint.nodes.filter(node => node.kind === 'resource').map(node => {
+  return blueprint.nodes.filter(node => isResourceNode(node)).map(node => {
     const owner = resourceOwner(blueprint, node.id)
     const consumers = blueprint.connections.filter(link => link.kind === 'references' && link.targetId === node.id)
       .map(link => blueprint.nodes.find(item => item.id === link.sourceId)!)
     return [
-      `## Resource: ${node.title} [${node.id}]`,
+      `## ${kindLabels[node.kind]}: ${node.title} [${node.id}]`,
       describeNode(node),
       ...node.questions.filter(item => !item.answer.trim()).map(item => `- Unresolved: ${item.question}`),
       node.resourceMode === 'external' ? 'Provision: Externally provided. No agent may recreate or provision this resource.'

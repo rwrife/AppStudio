@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Ban, Bot, CircleAlert, GitMerge, CircleCheck, CircleSlash, Clock, ExternalLink, FolderOpen, Hammer, LoaderCircle, Play, RotateCcw, Settings2, Square, TriangleAlert } from 'lucide-react'
 import { checkSummary, contextKinds, planBuild, resourceProblems, runOutcome, type CheckSummary } from '../shared/plan'
-import { projectIsActive, type Blueprint, type BuildRun, type BuildTask, type MindNode, type ProjectAction, type ProjectActivity, type ProviderInfo, type ProviderSettings, type TaskDiff } from '../shared/types'
+import { isResourceNode, projectIsActive, type Blueprint, type BuildRun, type BuildTask, type MindNode, type ProjectAction, type ProjectActivity, type ProviderInfo, type ProviderSettings, type TaskDiff } from '../shared/types'
 import { errorText } from './App'
 
 export type TaskView = 'output' | 'changes'
@@ -90,7 +90,7 @@ export function BuildCenter({ blueprint, run, projectActivity, selectedId, onSel
       {!run && <p className="plan-note">The coordinator lays the foundation, code-output nodes build in dependency order, then the coordinator integrates and verifies. Input/output links and resource ownership take priority over default data-first and parent-first ordering. Defines assigns a resource's creator; References waits for it. Similarity adds no dependencies.</p>}
       <p className="plan-note">{blueprint.nodes.filter(node => contextKinds.includes(node.kind)).length} instruction-only nodes go to <b>AGENTS.md</b> for current and future tasks. UX design, architecture, business rules, constraints and game design do not run coding sub-agents.</p>
       {projectActivity && <ProjectOutput activity={projectActivity} />}
-      {blueprint.nodes.some(node => node.kind === 'resource') && <p className="plan-note">Resource contracts also go to <b>AGENTS.md</b>, without separate agents. App/Architecture owners create resources in foundation; code-output owners create them in their own tasks. External resources are not provisioned or verified by App Studio.</p>}
+      {blueprint.nodes.some(isResourceNode) && <p className="plan-note">Resource contracts also go to <b>AGENTS.md</b>, without separate agents. App/Architecture owners create resources in foundation; code-output owners create them in their own tasks. External resources are not provisioned or verified by App Studio.</p>}
       <div className="phases">
         {phases.map((phase, index) => <div key={index} className="phase">
           <span className="section-kicker">{String(index + 1).padStart(2, '0')} · {phase.label}<span className="count">{phase.items.length}</span></span>

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { blueprintSpec, contextKinds, isBuildable, kindLabels, nodeContext, slug } from './plan'
-import { executionTaskId, nodeKinds, resourceOwner, type Blueprint, type BuildTask, type MindNode, type ProjectPlanPurpose, type Question, type Verification } from './types'
+import { executionTaskId, isResourceNode, nodeKinds, resourceOwner, type Blueprint, type BuildTask, type MindNode, type ProjectPlanPurpose, type Question, type Verification } from './types'
 
 /** Pulls the first JSON value out of model output that may include prose or markdown fences. */
 export function extractJson(output: string): unknown {
@@ -58,7 +58,7 @@ export const answerResponse = z.object({
 
 const jsonOnly = 'Respond with JSON only, no markdown fences or commentary. Do not use tools, read files or run commands.'
 const initialQuestions = 'For the application root, first clarify the core scope, target audience (who), runtime platforms/environments (where), usage workflow (how), and desired look and feel. Tailor every question to this particular idea, not a generic checklist. For example, "I want a calculator" calls for basic vs scientific, desktop vs web/mobile, and any specific visual style; the audience and usage context help decide later details. Ask only for information not already supplied; use these answers to guide later questions and details.'
-const gameKindGuidance = 'For games: scene means a scene or level; entity means a character, enemy, item or other game object; mechanic means a game system such as movement, combat or scoring; gamedesign means game design rules such as the core loop, win/lose conditions and difficulty. Use game kinds only for games.'
+const gameKindGuidance = 'For games: scene means a scene or level; entity means a character, enemy, item or other game object; mechanic means a game system such as movement, combat or scoring; gamedesign means game design rules such as the core loop, win/lose conditions and difficulty; asset (sprites, models, textures, fonts) and audio (music, sound effects) are shared resource contracts like resource nodes, with one Defines owner and References from the entities and scenes that use them. Use game kinds only for games.'
 const resourceGuidance = 'Resource nodes describe shared contracts (tables, files, APIs, compute or outputs), not coding tasks. Defines points from the single creating owner to the resource; References points from a consumer to the resource. App/Architecture ownership is implemented by foundation. Other instruction-only references apply to foundation too. Clarify schema, location, lifecycle, access rules and whether the resource is externally provided. Do not invent owners or assume a text mention creates a connection.'
 
 export function analysisPrompt(blueprint: Blueprint, node: MindNode) {
@@ -67,7 +67,7 @@ export function analysisPrompt(blueprint: Blueprint, node: MindNode) {
     node.titleSource === 'auto' ? 'Create a concise, descriptive node title (ideally under five words) from its idea/details. Never use a placeholder such as "New node".'
       : `The user chose the title "${node.title}". Preserve it exactly.`,
     node.kind === 'unspecified'
-      ? 'Choose the best kind: feature, screen, data, integration, resource, ux, architecture, rule, constraint, scene, entity, mechanic, gamedesign.'
+      ? 'Choose the best kind: feature, screen, data, integration, resource, ux, architecture, rule, constraint, scene, entity, mechanic, gamedesign, asset, audio.'
       : `The user has selected kind "${node.kind}". Preserve it exactly; do not reclassify this node.`,
     'ux means UX design guidance; architecture means technical tooling or architectural decisions; rule means a business rule.',
     gameKindGuidance,
@@ -94,7 +94,7 @@ export function answerPrompt(blueprint: Blueprint, node: MindNode, question: Que
     'Ask zero to five new follow-up questions only for important missing or ambiguous details. Do not repeat existing questions, answered or unanswered.',
     'Create zero to five useful child nodes for concrete, separate requirements explicitly supplied by this answer. Do not invent scope or create nodes for every answer.',
     'Do not duplicate existing nodes anywhere in the map. A simple answer may warrant no child nodes or follow-ups.',
-    'Child kinds: feature, screen, data, integration, resource, ux, architecture, rule, constraint, scene, entity, mechanic, gamedesign. UX design, architecture/tooling, business rules, constraints and game design become AGENTS.md instructions, not code-output tasks.',
+    'Child kinds: feature, screen, data, integration, resource, ux, architecture, rule, constraint, scene, entity, mechanic, gamedesign, asset, audio. UX design, architecture/tooling, business rules, constraints and game design become AGENTS.md instructions, not code-output tasks.',
     gameKindGuidance,
     resourceGuidance,
     `Existing questions:\n${node.questions.map(item => `- ${item.question}: ${item.answer || '(unanswered)'}`).join('\n')}`,
@@ -124,7 +124,7 @@ export function interviewPrompt(blueprint: Blueprint, node: MindNode) {
 export function branchesPrompt(blueprint: Blueprint, node: MindNode) {
   return [
     'You are a product analyst helping a user break an application down as a mind map.',
-    'Suggest the missing child nodes for the focus node. Kinds: feature, screen, data, integration, resource, ux, architecture, rule, constraint, scene, entity, mechanic, gamedesign.',
+    'Suggest the missing child nodes for the focus node. Kinds: feature, screen, data, integration, resource, ux, architecture, rule, constraint, scene, entity, mechanic, gamedesign, asset, audio.',
     'UX design, architecture, business rules, constraints and game design are instruction-only nodes, written to AGENTS.md.',
     gameKindGuidance,
     resourceGuidance,
@@ -179,7 +179,7 @@ export function projectActionPrompt(action: ProjectPlanPurpose, platform: string
 }
 
 function resourceTaskPrompt(blueprint: Blueprint, task: BuildTask, completedTasks: BuildTask[]) {
-  const owned = blueprint.nodes.filter(node => node.kind === 'resource' && node.resourceMode !== 'external' &&
+  const owned = blueprint.nodes.filter(node => isResourceNode(node) && node.resourceMode !== 'external' &&
     executionTaskId(resourceOwner(blueprint, node.id) ?? node) === task.id)
   const referenced = blueprint.connections.filter(link => link.kind === 'references' &&
     executionTaskId(blueprint.nodes.find(node => node.id === link.sourceId)!) === task.id)
