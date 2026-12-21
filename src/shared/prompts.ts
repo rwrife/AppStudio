@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { blueprintSpec, contextKinds, isBuildable, kindLabels, nodeContext, slug } from './plan'
-import { executionTaskId, isResourceNode, nodeKinds, resourceOwner, type Blueprint, type BuildTask, type MindNode, type ProjectPlanPurpose, type Question, type Verification } from './types'
+import { executionTaskId, isResourceNode, nodeKinds, projectTypeOf, resourceOwner, type Blueprint, type BuildTask, type MindNode, type ProjectPlanPurpose, type Question, type Verification } from './types'
 
 /** Pulls the first JSON value out of model output that may include prose or markdown fences. */
 export function extractJson(output: string): unknown {
@@ -58,6 +58,11 @@ export const answerResponse = z.object({
 
 const jsonOnly = 'Respond with JSON only, no markdown fences or commentary. Do not use tools, read files or run commands.'
 const initialQuestions = 'For the application root, first clarify the core scope, target audience (who), runtime platforms/environments (where), usage workflow (how), and desired look and feel. Tailor every question to this particular idea, not a generic checklist. For example, "I want a calculator" calls for basic vs scientific, desktop vs web/mobile, and any specific visual style; the audience and usage context help decide later details. Ask only for information not already supplied; use these answers to guide later questions and details.'
+const gameInitialQuestions = 'For the game root, first clarify the genre, camera perspective (2D side view, top-down, 3D), controls and input devices, the core loop, win and lose conditions, art and audio style, and target platforms. Tailor every question to this particular game idea, not a generic checklist. For example, "a space shooter" calls for vertical vs horizontal scrolling, keyboard vs touch controls, lives vs health and pixel art vs vector style. Ask only for information not already supplied; use these answers to guide later questions and details.'
+const rootQuestions = (blueprint: Blueprint) => projectTypeOf(blueprint) === 'game' ? gameInitialQuestions : initialQuestions
+const projectGuidance = (blueprint: Blueprint) => projectTypeOf(blueprint) === 'game'
+  ? 'This project is a game. Prefer scene, entity, mechanic, asset, audio and gamedesign kinds for game content; use feature, screen and data for menus, settings, saves and other app-like parts.'
+  : 'This project is an application, not a game: do not use the game kinds scene, entity, mechanic, asset, audio or gamedesign.'
 const gameKindGuidance = 'For games: scene means a scene or level; entity means a character, enemy, item or other game object; mechanic means a game system such as movement, combat or scoring; gamedesign means game design rules such as the core loop, win/lose conditions and difficulty; asset (sprites, models, textures, fonts) and audio (music, sound effects) are shared resource contracts like resource nodes, with one Defines owner and References from the entities and scenes that use them. Use game kinds only for games.'
 const resourceGuidance = 'Resource nodes describe shared contracts (tables, files, APIs, compute or outputs), not coding tasks. Defines points from the single creating owner to the resource; References points from a consumer to the resource. App/Architecture ownership is implemented by foundation. Other instruction-only references apply to foundation too. Clarify schema, location, lifecycle, access rules and whether the resource is externally provided. Do not invent owners or assume a text mention creates a connection.'
 
@@ -71,12 +76,13 @@ export function analysisPrompt(blueprint: Blueprint, node: MindNode) {
       : `The user has selected kind "${node.kind}". Preserve it exactly; do not reclassify this node.`,
     'ux means UX design guidance; architecture means technical tooling or architectural decisions; rule means a business rule.',
     gameKindGuidance,
+    projectGuidance(blueprint),
     'UX design, architecture, rules, constraints and game design become AGENTS.md instructions, not separate coding tasks.',
     resourceGuidance,
     'Decide whether important details are missing. Ask zero to five concise follow-up questions only when needed.',
     'Return an empty questions array if the details are sufficient. Never invent questions just to fill a quota.',
     'Do not repeat any existing question or anything answered elsewhere in the blueprint. Include a short why for each new question.',
-    node.kind === 'app' ? initialQuestions : '',
+    node.kind === 'app' ? rootQuestions(blueprint) : '',
     'Include a short message explaining the classification and whether clarification is needed.',
     node.questions.length ? `Existing questions:\n${node.questions.map(item => `- ${item.question}: ${item.answer || '(unanswered)'}`).join('\n')}` : '',
     nodeContext(blueprint, node.id),
@@ -89,13 +95,14 @@ export function answerPrompt(blueprint: Blueprint, node: MindNode, question: Que
     'Review a submitted answer in an application mind map.',
     `Submitted question: ${question.question}`,
     `Submitted answer: ${question.answer.trim()}`,
-    initialQuestions,
+    rootQuestions(blueprint),
     'Use the audience, runtime platforms, usage workflow and all previous answers as context.',
     'Ask zero to five new follow-up questions only for important missing or ambiguous details. Do not repeat existing questions, answered or unanswered.',
     'Create zero to five useful child nodes for concrete, separate requirements explicitly supplied by this answer. Do not invent scope or create nodes for every answer.',
     'Do not duplicate existing nodes anywhere in the map. A simple answer may warrant no child nodes or follow-ups.',
     'Child kinds: feature, screen, data, integration, resource, ux, architecture, rule, constraint, scene, entity, mechanic, gamedesign, asset, audio. UX design, architecture/tooling, business rules, constraints and game design become AGENTS.md instructions, not code-output tasks.',
     gameKindGuidance,
+    projectGuidance(blueprint),
     resourceGuidance,
     `Existing questions:\n${node.questions.map(item => `- ${item.question}: ${item.answer || '(unanswered)'}`).join('\n')}`,
     nodeContext(blueprint, node.id),
@@ -110,8 +117,9 @@ export function interviewPrompt(blueprint: Blueprint, node: MindNode) {
     `Ask the most important clarifying questions for the focus node so an engineer could build it without guessing.`,
     'Ask about behaviour, edge cases, data and user expectations. Do not ask about anything already answered in the blueprint.',
     resourceGuidance,
+    projectGuidance(blueprint),
     'Ask 3 to 5 short, concrete questions; prefer questions with answerable options. Include a one-line "why" for each.',
-    node.kind === 'app' ? initialQuestions : '',
+    node.kind === 'app' ? rootQuestions(blueprint) : '',
     `Existing questions (do not repeat): ${node.questions.map(item => item.question).join('; ') || 'none'}`,
     answered.length ? `Already answered for this node:\n${answered.map(item => `- ${item.question}: ${item.answer}`).join('\n')}` : '',
     '',
@@ -127,6 +135,7 @@ export function branchesPrompt(blueprint: Blueprint, node: MindNode) {
     'Suggest the missing child nodes for the focus node. Kinds: feature, screen, data, integration, resource, ux, architecture, rule, constraint, scene, entity, mechanic, gamedesign, asset, audio.',
     'UX design, architecture, business rules, constraints and game design are instruction-only nodes, written to AGENTS.md.',
     gameKindGuidance,
+    projectGuidance(blueprint),
     resourceGuidance,
     'Suggest 3 to 6 children that do not duplicate existing nodes. Keep titles under 5 words and summaries to one sentence.',
     '',

@@ -119,7 +119,7 @@ if (ownsWorkspace) app.whenReady().then(async () => {
     return saved
   })
   handle('studio:test-provider', () => studio.testProvider())
-  handle('blueprint:create', (idea: unknown) => studio.createBlueprint(idea))
+  handle('blueprint:create', (idea: unknown, projectType: unknown) => studio.createBlueprint(idea, projectType))
   handle('blueprint:save', (blueprint: unknown) => studio.saveBlueprint(blueprint))
   handle('blueprint:rename', (id: unknown, name: unknown) => studio.renameBlueprint(id, name))
   handle('blueprint:delete', (id: unknown) => studio.deleteBlueprint(id))

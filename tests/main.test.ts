@@ -266,3 +266,21 @@ test('nodes and blueprint names can be added during generation without changing 
     assert.ok(studio.snapshot().blueprints[0].nodes.every(node => node.status !== 'built'), 'resource edits invalidate saved build statuses as well as the visible draft')
   } finally { studio.cancelBuild(); await mock.close(); await rm(dir, { recursive: true, force: true }) }
 })
+
+test('blueprints can be created as games; apps keep the legacy shape and the type survives reload', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'app-studio-type-'))
+  try {
+    const studio = new Studio(dir)
+    await studio.load()
+    const game = await studio.createBlueprint('A space shooter with waves of enemies', 'game')
+    assert.equal(game.projectType, 'game')
+    assert.equal('projectType' in await studio.createBlueprint('I want a calculator'), false)
+    assert.equal('projectType' in await studio.createBlueprint('I want a calendar', 'app'), false)
+    await assert.rejects(studio.createBlueprint('A movie', 'film'))
+    const reloaded = new Studio(dir)
+    await reloaded.load()
+    assert.equal(reloaded.snapshot().blueprints.find(item => item.id === game.id)?.projectType, 'game')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

@@ -6,6 +6,11 @@ export const contextKinds: readonly NodeKind[] = ['ux', 'architecture', 'rule', 
 /** Shared-contract kinds: no agent of their own; created by one Defines owner and used through References. Asset and Audio are game resources. */
 export const resourceKinds: readonly NodeKind[] = ['resource', 'asset', 'audio']
 export const isResourceNode = (node: Pick<MindNode, 'kind'>) => resourceKinds.includes(node.kind)
+/** What the blueprint builds. Missing means app, so blueprints saved before project types load unchanged. */
+export const projectTypes = ['app', 'game'] as const
+export const projectTypeSchema = z.enum(projectTypes)
+export type ProjectType = typeof projectTypes[number]
+export const projectTypeOf = (blueprint: { projectType?: ProjectType }): ProjectType => blueprint.projectType ?? 'app'
 export const connectionKinds = ['dependency', 'similar', 'defines', 'references'] as const
 export const resourceModeSchema = z.enum(['managed', 'external'])
 
@@ -93,6 +98,7 @@ export const blueprintSchema = z.object({
   id,
   name: text(120).min(1),
   nameSource: z.enum(['auto', 'manual']).optional(),
+  projectType: projectTypeSchema.optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
   outputDir: text(1000).default(''),
@@ -319,7 +325,7 @@ export interface StudioApi {
   snapshot(): Promise<Snapshot>
   providers(): Promise<ProviderInfo[]>
   saveSettings(settings: ProviderSettings): Promise<ProviderSettings>
-  createBlueprint(idea: string): Promise<Blueprint>
+  createBlueprint(idea: string, projectType?: ProjectType): Promise<Blueprint>
   saveBlueprint(blueprint: Blueprint): Promise<Blueprint>
   renameBlueprint(id: string, name: string): Promise<Blueprint>
   deleteBlueprint(id: string): Promise<void>

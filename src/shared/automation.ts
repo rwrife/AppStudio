@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { blueprintSchema, connectionSchema, endpointSchema, modelIdSchema, nodeKinds, providerIds, questionSchema, resourceModeSchema } from './types'
+import { blueprintSchema, connectionSchema, endpointSchema, modelIdSchema, nodeKinds, projectTypeSchema, providerIds, questionSchema, resourceModeSchema } from './types'
 import type { NodeSize } from './layout'
 
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
@@ -32,7 +32,7 @@ export const viewportSchema = z.object({ x: z.number().finite(), y: z.number().f
 export const desktopCommandSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('studio_get_state') }).describe('Read saved data, current draft, selected node, view, suggestions, provider availability, build plan, gaps, resource ownership problems, full build logs and project Build/Run activity, logs, errors and preview URL.'),
   z.object({ action: z.literal('mcp_copy_config') }).describe('Copy the running MCP server configuration to the local clipboard, including its current bearer token. Only on the user’s request. Does not return the token.'),
-  z.object({ action: z.literal('blueprint_create'), idea: z.string().trim().min(3).max(2000), analyze: z.boolean().default(true) }).describe('Create and open a blueprint. Analyze its root by default, as Start blueprint does. AI failure leaves the new blueprint saved.'),
+  z.object({ action: z.literal('blueprint_create'), idea: z.string().trim().min(3).max(2000), analyze: z.boolean().default(true), projectType: projectTypeSchema.optional() }).describe('Create and open a blueprint. projectType is app (default) or game; game blueprints get game-tuned interview questions and node kinds (scene, entity, mechanic, asset, audio, gamedesign). Change it later with blueprint_save. Analyze its root by default, as Start blueprint does. AI failure leaves the new blueprint saved.'),
   z.object({ action: z.literal('blueprint_open'), blueprintId: id }).describe('Save the current draft and open an existing blueprint in the desktop.'),
   z.object({ action: z.literal('blueprint_rename'), blueprintId: id, name: z.string().trim().min(1).max(120) }).strict().describe('Rename a blueprint in the workspace list without changing its root requirements or output folder. The chosen name survives AI naming. Works during code generation; uses the same Rename control as the desktop.'),
   z.object({ action: z.literal('blueprint_save'), blueprint: blueprintSchema, expectedUpdatedAt: z.string() }).describe('Replace the active blueprint for batch editing; pass updatedAt from studio_get_state. Statuses are derived, never accepted as proof of a build. Output directory must be changed with build_set_output.'),
