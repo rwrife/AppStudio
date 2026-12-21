@@ -2,7 +2,7 @@
 
 **Your mind map. Made real.**
 
-App Studio is an AI-powered, no-code app builder that works from a **mind map**. You describe an idea, shape it into features, screens, data, integrations, shared resources, UX design, architecture, business rules and constraints (or, for games, scenes, entities, mechanics, assets, audio and game design rules), and answer AI questions about the details. A coordinator runs **one sub-agent per code-output node**; instruction-only nodes and resource contracts go into **AGENTS.md** for current and future tasks.
+App Studio is an AI-powered, no-code app builder that works from a **mind map**. You describe an idea, shape it into features, screens, data, integrations, shared resources, UX design, architecture, business rules and constraints (or, for games, scenes, entities, mechanics, assets, audio and game design rules), and answer AI questions about the details. A blueprint can be created as an **app** or a **game**; games get game-specific interview questions (MCP `blueprint_create` takes `projectType`). A coordinator runs **one sub-agent per code-output node**; instruction-only nodes and resource contracts go into **AGENTS.md** for current and future tasks.
 
 > **Status:** proof of concept (v0.1). The full idea → map → interview → multi-agent build loop works end to end. An initial check-and-repair step for node agents ships; node agents resolve merge conflicts with each other on their own branches. Re-planning and deployment are goals, not shipped features.
 

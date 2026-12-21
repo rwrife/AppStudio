@@ -7,7 +7,7 @@ import { BuildCenter, BuildPanel, type TaskView } from './BuildView'
 import { SettingsModal } from './SettingsModal'
 import { blueprintGaps, completeness, defaultConnection, descendantIds, kindLabels, planBuild, resourceProblems, resourceState } from '../shared/plan'
 import { childPosition, tidyLayout } from '../shared/layout'
-import { blueprintSchema, resourceKinds, type Blueprint, type BranchSuggestion, type MindNode, type NodeConnection, type NodeKind, type ProjectAction, type ProviderInfo, type Snapshot } from '../shared/types'
+import { blueprintSchema, resourceKinds, type Blueprint, type BranchSuggestion, type MindNode, type NodeConnection, type NodeKind, type ProjectAction, type ProjectType, type ProviderInfo, type Snapshot } from '../shared/types'
 import { desktopCommandSchema, type DesktopCommand, type MapControl } from '../shared/automation'
 
 export const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
@@ -293,8 +293,8 @@ export function App() {
     setSuggestions(undefined)
   }
 
-  async function createBlueprint(text = idea, shouldAnalyze = true) {
-    const blueprint = await withBusy('Creating blueprint', () => window.studio.createBlueprint(text))
+  async function createBlueprint(text = idea, shouldAnalyze = true, projectType?: ProjectType) {
+    const blueprint = await withBusy('Creating blueprint', () => window.studio.createBlueprint(text, projectType))
     if (!blueprint) return
     activeRef.current = blueprint.id
     draftRef.current = blueprint
@@ -364,7 +364,7 @@ export function App() {
       let result: unknown
       switch (command.action) {
         case 'mcp_copy_config': await window.studio.copyMcpConfig(); break
-        case 'blueprint_create': await createBlueprint(command.idea, command.analyze); break
+        case 'blueprint_create': await createBlueprint(command.idea, command.analyze, command.projectType); break
         case 'blueprint_rename': result = await renameBlueprint(command.blueprintId, command.name); break
         case 'blueprint_open': {
           const next = await window.studio.snapshot()

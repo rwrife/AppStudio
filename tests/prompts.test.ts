@@ -103,3 +103,27 @@ test('answer expansion uses previous decisions and only creates grounded, nondup
   assert.equal(answerResponse.safeParse({ questions: [], branches: [{ kind: 'architecture', title: 'Desktop runtime', summary: 'Electron on Windows' }] }).success, true)
   assert.equal(answerResponse.safeParse({ questions: [], branches: [{ kind: 'app', title: 'Duplicate root' }] }).success, false)
 })
+
+test('game blueprints get game-tuned root questions, kind guidance and spec; apps and legacy blueprints stay apps', async () => {
+  const { blueprintSchema, projectTypeOf } = await import('../src/shared/types')
+  const { blueprintSpec } = await import('../src/shared/plan')
+  const { desktopCommandSchema } = await import('../src/shared/automation')
+  assert.equal(projectTypeOf(blueprintSchema.parse(bp)), 'app', 'legacy blueprints without a type are apps')
+  assert.equal(blueprintSchema.safeParse({ ...bp, projectType: 'movie' }).success, false)
+  const game: Blueprint = { ...bp, projectType: 'game' }
+  const root = bp.nodes[0]
+  for (const prompt of [analysisPrompt(game, root), interviewPrompt(game, root), answerPrompt(game, root, { id: 'q', question: 'Who plays?', why: '', answer: 'Kids' })]) {
+    assert.match(prompt, /genre, camera perspective/)
+    assert.match(prompt, /This project is a game/)
+    assert.doesNotMatch(prompt, /For the application root/)
+  }
+  assert.match(interviewPrompt(game, root), /^Game: Gym booking$/m)
+  const app = analysisPrompt(bp, root)
+  assert.match(app, /For the application root/)
+  assert.match(app, /not a game: do not use the game kinds/)
+  assert.doesNotMatch(app, /genre, camera perspective/)
+  assert.match(blueprintSpec(game), /^Project type: game\./)
+  assert.doesNotMatch(blueprintSpec(bp), /Project type/)
+  assert.equal((desktopCommandSchema.parse({ action: 'blueprint_create', idea: 'A space shooter', projectType: 'game' }) as { projectType?: string }).projectType, 'game')
+  assert.equal(desktopCommandSchema.safeParse({ action: 'blueprint_create', idea: 'A space shooter', projectType: 'film' }).success, false)
+})

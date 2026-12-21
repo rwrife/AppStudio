@@ -7,7 +7,7 @@ import { ask, detectProviders, providerDefs, runAgent } from './providers'
 import { blockedTasks, blueprintSpec, completeness, isBuildable, planBuild, resourceProblems, resourceState, retryTasks, runnableTasks, slug } from '../shared/plan'
 import { conflictPrompt, repairPrompt, acceptancePrompt, acceptanceResponse, agentPrompt, analysisPrompt, analysisResponse, answerPrompt, answerResponse, branchesPrompt, branchesResponse, extractJson, interviewPrompt, questionsResponse } from '../shared/prompts'
 import { mergeAgentInstructions } from '../shared/instructions'
-import { blueprintSchema, projectActionSchema, projectActivitySchema, providerSettingsSchema, type Blueprint, type BranchSuggestion, type BuildRun, type ProviderSettings, type Snapshot, type TaskDiff } from '../shared/types'
+import { blueprintSchema, projectActionSchema, projectTypeSchema, projectActivitySchema, providerSettingsSchema, type Blueprint, type BranchSuggestion, type BuildRun, type ProviderSettings, type Snapshot, type TaskDiff } from '../shared/types'
 import { ProjectRunner, verifyProject } from './project'
 import { buildWithRepair, defaultRepairAttempts, WriteGate } from './repair'
 import { abortMerge, addTaskWorktree, branchFor, commitProject, diffCommits, finishMerge, headCommit, mergeBranches, prepareBaseline, removeTaskWorktree, startMerge } from './git'
@@ -115,13 +115,14 @@ export class Studio {
     return this.settings
   }
 
-  async createBlueprint(idea: unknown) {
+  async createBlueprint(idea: unknown, type?: unknown) {
     const text = z.string().trim().min(3).max(2000).parse(idea)
+    const projectType = projectTypeSchema.optional().parse(type)
     const now = new Date().toISOString()
     const first = text.split(/[.\n]/)[0].trim()
     const title = first.length <= 48 ? first : `${first.slice(0, 48).replace(/\s+\S*$/, '')}…`
     const blueprint: Blueprint = {
-      id: newId(), name: title, createdAt: now, updatedAt: now, outputDir: '', connections: [],
+      id: newId(), name: title, createdAt: now, updatedAt: now, outputDir: '', connections: [], ...(projectType === 'game' ? { projectType } : {}),
       nodes: [{ id: newId(), parentId: null, kind: 'app', title, titleSource: 'auto', summary: text, questions: [], acceptance: [], status: 'draft', position: { x: 0, y: 0 } }]
     }
     return this.saveBlueprint(blueprint)

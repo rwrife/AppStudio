@@ -1,4 +1,4 @@
-import { blueprintSchema, buildDependencies, contextKinds, executionTaskId, isCodeNode, isResourceNode, resourceOwner, type Blueprint, type BuildRun, type BuildTask, type MindNode, type NodeConnection, type NodeKind, type Verification } from './types'
+import { blueprintSchema, buildDependencies, contextKinds, executionTaskId, isCodeNode, isResourceNode, projectTypeOf, resourceOwner, type Blueprint, type BuildRun, type BuildTask, type MindNode, type NodeConnection, type NodeKind, type Verification } from './types'
 
 export const kindLabels: Record<NodeKind, string> = {
   app: 'App', unspecified: 'Auto-detect', feature: 'Feature', screen: 'Screen', data: 'Data', integration: 'Integration', resource: 'Resource',
@@ -122,6 +122,7 @@ export function blueprintSpec(blueprint: Blueprint) {
     out.push(describeNode(node, depth))
     for (const child of childrenOf(blueprint, node.id)) walk(child, depth + 1)
   }
+  if (projectTypeOf(blueprint) === 'game') out.push('Project type: game. Scenes, entities and mechanics are game code; assets and audio are shared contracts.', '')
   walk(rootOf(blueprint), 0)
   if (blueprint.connections.length) {
     const title = (id: string) => blueprint.nodes.find(node => node.id === id)!.title
@@ -144,7 +145,7 @@ export function nodeContext(blueprint: Blueprint, nodeId: string) {
   const siblings = node.parentId ? childrenOf(blueprint, node.parentId).filter(item => item.id !== nodeId) : []
   const children = childrenOf(blueprint, nodeId)
   return [
-    `Application: ${rootOf(blueprint).title}`,
+    `${projectTypeOf(blueprint) === 'game' ? 'Game' : 'Application'}: ${rootOf(blueprint).title}`,
     ancestors.length ? `Path: ${ancestors.map(item => item.title).join(' > ')} > ${node.title}` : '',
     `Focus node: [${kindLabels[node.kind]}] ${node.title}`,
     node.summary.trim() ? `Summary: ${node.summary.trim()}` : '',
