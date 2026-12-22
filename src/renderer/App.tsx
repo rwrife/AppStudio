@@ -13,6 +13,7 @@ import { desktopCommandSchema, type DesktopCommand, type MapControl } from '../s
 export const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 const newId = () => crypto.randomUUID().replace(/-/g, '').slice(0, 16)
 const ideas = ['A booking app for personal trainers', 'A shared grocery list for families', 'An internal tool to track laptop loans']
+const gameIdeas = ['A side-scrolling platformer', 'A top-down space shooter', 'A match-three puzzle game']
 
 export function statusFor(node: MindNode, previous?: MindNode): MindNode['status'] {
   if (['queued', 'building'].includes(node.status)) return node.status
@@ -46,6 +47,7 @@ export function App() {
   const busyRef = useRef(false)
   const [idea, setIdea] = useState('')
   const [creating, setCreating] = useState(false)
+  const [newType, setNewType] = useState<ProjectType>('app')
   const [renaming, setRenaming] = useState<{ id: string; name: string }>()
   const [suggestions, setSuggestions] = useState<{ parentId: string; items: BranchSuggestion[] }>()
   const dirty = useRef(false), version = useRef(0), saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -119,6 +121,12 @@ export function App() {
     commit(blueprint => ({ ...blueprint, name: blueprint.nameSource !== 'manual' && blueprint.nodes.find(node => node.id === id)?.parentId === null && patch.title ? patch.title : blueprint.name, nodes: blueprint.nodes.map(node => node.id === id ? { ...node, ...patch,
       ...(patch.kind && !resourceKinds.includes(patch.kind) && patch.resourceMode === undefined ? { resourceMode: undefined } : {}),
       ...(['title', 'summary', 'kind', 'parentId', 'resourceMode'].some(key => key in patch) ? { analysis: undefined } : {}) } : node) }))
+  }, [commit])
+
+  // Switching type keeps every node; the root's cached analysis is cleared so its next analysis asks type-specific questions.
+  const setProjectType = useCallback((type: ProjectType) => {
+    commit(blueprint => ({ ...blueprint, projectType: type === 'game' ? 'game' : undefined,
+      nodes: blueprint.nodes.map(node => node.parentId === null ? { ...node, analysis: undefined } : node) }))
   }, [commit])
 
   const tidy = useCallback(() => {
@@ -293,13 +301,13 @@ export function App() {
     setSuggestions(undefined)
   }
 
-  async function createBlueprint(text = idea, shouldAnalyze = true, projectType?: ProjectType) {
+  async function createBlueprint(text = idea, shouldAnalyze = true, projectType: ProjectType | undefined = newType) {
     const blueprint = await withBusy('Creating blueprint', () => window.studio.createBlueprint(text, projectType))
     if (!blueprint) return
     activeRef.current = blueprint.id
     draftRef.current = blueprint
     dirty.current = false
-    setActiveId(blueprint.id); setDraft(blueprint); setSelectedId(blueprint.nodes[0].id); setSelectedEdgeId(undefined); setIdea(''); setCreating(false); setTab('map')
+    setActiveId(blueprint.id); setDraft(blueprint); setSelectedId(blueprint.nodes[0].id); setSelectedEdgeId(undefined); setIdea(''); setNewType('app'); setCreating(false); setTab('map')
     if (shouldAnalyze) await analyze(blueprint.nodes[0], blueprint)
   }
 
@@ -364,8 +372,9 @@ export function App() {
       let result: unknown
       switch (command.action) {
         case 'mcp_copy_config': await window.studio.copyMcpConfig(); break
-        case 'blueprint_create': await createBlueprint(command.idea, command.analyze, command.projectType); break
+        case 'blueprint_create': await createBlueprint(command.idea, command.analyze, command.projectType ?? 'app'); break
         case 'blueprint_rename': result = await renameBlueprint(command.blueprintId, command.name); break
+        case 'blueprint_set_type': current(); setProjectType(command.projectType); result = { projectType: command.projectType }; break
         case 'blueprint_open': {
           const next = await window.studio.snapshot()
           const blueprint = next.blueprints.find(item => item.id === command.blueprintId)
@@ -581,13 +590,16 @@ export function App() {
         <h1>App blueprint</h1>
         <p className="intro">From a rough idea to a working app, one detail at a time.</p>
         {creating || !snapshot?.blueprints.length ? <div className="new-blueprint">
+          <div className="type-choice" role="radiogroup" aria-label="Project type">
+            {(['app', 'game'] as const).map(type => <button key={type} role="radio" aria-checked={newType === type} className={newType === type ? 'active' : ''} disabled={!!busy} onClick={() => setNewType(type)}>{type === 'app' ? 'App' : 'Game'}</button>)}
+          </div>
           <label className="field-label" htmlFor="idea">What do you want to build?</label>
           <div className="prompt-field">
-            <textarea id="idea" autoFocus disabled={!!busy} value={idea} maxLength={2000} placeholder="A booking app for personal trainers where clients can…" onChange={event => setIdea(event.target.value)}
+            <textarea id="idea" autoFocus disabled={!!busy} value={idea} maxLength={2000} placeholder={newType === 'game' ? 'A side-scrolling platformer where a fox collects…' : 'A booking app for personal trainers where clients can…'} onChange={event => setIdea(event.target.value)}
               onKeyDown={event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && idea.trim().length >= 3) void createBlueprint() }} />
             <span>CTRL + ENTER TO START</span>
           </div>
-          <div className="prompt-suggestions">{ideas.map(item => <button key={item} onClick={() => setIdea(item)}>{item}</button>)}</div>
+          <div className="prompt-suggestions">{(newType === 'game' ? gameIdeas : ideas).map(item => <button key={item} onClick={() => setIdea(item)}>{item}</button>)}</div>
           <button className="primary full" disabled={idea.trim().length < 3 || !!busy} onClick={() => void createBlueprint()}><Sparkles size={15} />Start blueprint<ArrowRight size={15} /></button>
           {!!snapshot?.blueprints.length && <button className="text-button full" onClick={() => setCreating(false)}>Cancel</button>}
         </div> : <button className="import-button" disabled={!!busy} onClick={() => setCreating(true)}><Plus size={16} />New blueprint<span>FROM AN IDEA</span></button>}
@@ -664,7 +676,7 @@ export function App() {
           {draft && (selectedConnection || selectedChild) ? <RelationshipInspector blueprint={draft} connection={selectedConnection} child={selectedChild} locked={relationshipLocked}
             onChange={patch => { if (selectedConnection) updateConnection(selectedConnection.id, patch) }}
             onReparent={parentId => { if (selectedChild) updateNode(selectedChild.id, { parentId }) }}
-            onDelete={() => { if (selectedConnection) removeConnection(selectedConnection.id) }} /> : draft && selected ? <Inspector key={selected.id} node={selected} blueprint={draft} locked={selectedLocked} busy={!!busy} onChange={patch => updateNode(selected.id, patch)}
+            onDelete={() => { if (selectedConnection) removeConnection(selectedConnection.id) }} /> : draft && selected ? <Inspector key={selected.id} node={selected} blueprint={draft} locked={selectedLocked} busy={!!busy} onProjectType={setProjectType} onChange={patch => updateNode(selected.id, patch)}
             onAnalyze={() => void analyze(draftRef.current!.nodes.find(item => item.id === selected.id)!)}
             onAnswer={questionId => void answerQuestion(draftRef.current!.nodes.find(item => item.id === selected.id)!, questionId)}
             onConnect={addConnection} onDisconnect={removeConnection}

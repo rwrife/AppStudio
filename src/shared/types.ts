@@ -10,6 +10,8 @@ export const isResourceNode = (node: Pick<MindNode, 'kind'>) => resourceKinds.in
 export const projectTypes = ['app', 'game'] as const
 export const projectTypeSchema = z.enum(projectTypes)
 export type ProjectType = typeof projectTypes[number]
+/** Kinds that only make sense in game blueprints; app blueprints do not offer them. */
+export const gameKinds: readonly NodeKind[] = ['scene', 'entity', 'mechanic', 'gamedesign', 'asset', 'audio']
 export const projectTypeOf = (blueprint: { projectType?: ProjectType }): ProjectType => blueprint.projectType ?? 'app'
 export const connectionKinds = ['dependency', 'similar', 'defines', 'references'] as const
 export const resourceModeSchema = z.enum(['managed', 'external'])

@@ -106,6 +106,10 @@ try {
     await idle()
   }
 
+  await expect(page.getByRole('radio', { name: 'App' })).toHaveAttribute('aria-checked', 'true')
+  await page.getByRole('radio', { name: 'Game' }).click()
+  await expect(page.getByRole('button', { name: 'A top-down space shooter' })).toBeVisible()
+  await page.getByRole('radio', { name: 'App' }).click()
   await page.locator('#idea').fill('I want a calculator')
   await page.getByRole('button', { name: /Start blueprint/ }).click()
   await expect(page.getByRole('textbox', { name: 'Node title' })).toHaveValue('Calculator')
