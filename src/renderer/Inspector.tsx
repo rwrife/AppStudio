@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, ListChecks, MessageCircleQuestion, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react'
 import { completeness, descendantIds, hasCurrentAnalysis, isBuildable, kindLabels } from '../shared/plan'
-import { canDefineResource, executionTaskId, isResourceNode, nodeKinds, resourceOwner, type Blueprint, type MindNode, type NodeConnection } from '../shared/types'
+import { canDefineResource, executionTaskId, gameKinds, isResourceNode, nodeKinds, projectTypeOf, resourceOwner, type ProjectType, type Blueprint, type MindNode, type NodeConnection } from '../shared/types'
 import { statusLabels } from './MindMap'
 
 interface Props {
@@ -19,6 +19,7 @@ interface Props {
   onSuggest: () => void
   onDelete: () => void
   onAddChild: () => void
+  onProjectType: (type: ProjectType) => void
 }
 
 const kindHelp: Record<MindNode['kind'], string> = {
@@ -41,7 +42,7 @@ const kindHelp: Record<MindNode['kind'], string> = {
   audio: 'A shared audio contract: music or sound effects with their format and triggers. Defines assigns its creator; References makes consumers wait for it. No separate agent.'
 }
 
-export function Inspector({ node, blueprint, locked, busy, onChange, onAnalyze, onAnswer, onConnect, onDisconnect, onInterview, onDraftCriteria, onSuggest, onDelete, onAddChild }: Props) {
+export function Inspector({ node, blueprint, locked, busy, onChange, onAnalyze, onAnswer, onConnect, onDisconnect, onInterview, onDraftCriteria, onSuggest, onDelete, onAddChild, onProjectType }: Props) {
   const score = completeness(node)
   const [title, setTitle] = useState(node.title)
   const [editingTitle, setEditingTitle] = useState(false)
@@ -57,6 +58,7 @@ export function Inspector({ node, blueprint, locked, busy, onChange, onAnalyze, 
     else setTitle(node.title)
   }
   const isRoot = node.parentId === null
+  const isGame = projectTypeOf(blueprint) === 'game'
   const analyzed = hasCurrentAnalysis(node)
   const owner = isResourceNode(node) ? resourceOwner(blueprint, node.id) : undefined
   const updateQuestion = (id: string, answer: string) => onChange({ questions: node.questions.map(item => item.id === id ? { ...item, answer } : item) })
@@ -73,10 +75,16 @@ export function Inspector({ node, blueprint, locked, busy, onChange, onAnalyze, 
     <div className="inspector-meta"><span className={`status-pill ${node.status}`}>{statusLabels[node.status]}</span><span>{score.percent}% detailed</span></div>
     <div className="progress-track"><span style={{ width: `${score.percent}%` }} /></div>
 
+    {isRoot && <>
+      <label className="field-label" htmlFor="project-type">Project type<span>{isGame ? 'Game kinds and questions' : 'App kinds and questions'}</span></label>
+      <select id="project-type" value={projectTypeOf(blueprint)} disabled={locked} onChange={event => onProjectType(event.target.value as ProjectType)}>
+        <option value="app">App</option><option value="game">Game</option>
+      </select>
+    </>}
     {!isRoot && <>
       <label className="field-label" htmlFor="kind">Node type<span>{isBuildable(node) ? 'Code output' : isResourceNode(node) ? 'Shared contract' : 'AGENTS.md instructions'}</span></label>
       <select id="kind" value={node.kind} disabled={locked} onChange={event => onChange({ kind: event.target.value as MindNode['kind'] })}>
-        {nodeKinds.filter(kind => kind !== 'app').map(kind => <option key={kind} value={kind}>{kindLabels[kind]}</option>)}
+        {nodeKinds.filter(kind => kind !== 'app' && (isGame || kind === node.kind || !gameKinds.includes(kind))).map(kind => <option key={kind} value={kind}>{kindLabels[kind]}</option>)}
       </select>
     </>}
     {isResourceNode(node) && <>

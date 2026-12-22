@@ -155,6 +155,9 @@ footer > span { display: flex; align-items: center; gap: 7px; }
 .import-button { width: 100%; padding: 12px; border: 1px solid var(--tint-border); background: var(--tint); justify-content: flex-start; color: var(--tint-text); font-weight: 500; white-space: nowrap; }
 .import-button span { font-size: 8px; margin-left: auto; color: #b59f9c; letter-spacing: 1px; }
 .new-blueprint .field-label { margin-top: 0; }
+.type-choice { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 6px; padding: 2px; gap: 2px; margin-bottom: 14px; }
+.type-choice button { border: 0; border-radius: 4px; padding: 5px 14px; font-size: 11px; color: var(--muted); background: none; }
+.type-choice button.active { background: var(--accent); color: var(--bg); font-weight: 600; }
 .prompt-field { background: #161010; border: 1px solid #523d3c; border-radius: 7px; overflow: hidden; }
 .prompt-field textarea { border: 0; resize: vertical; min-height: 110px; line-height: 1.8; font-size: 12px; padding: 13px; background: transparent; color: var(--text); }
 .prompt-field.node-summary textarea { min-height: 180px; }
