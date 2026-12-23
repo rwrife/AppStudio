@@ -6,9 +6,19 @@
 
 The JSON uses the normal `blueprintSchema` from `src/shared/types.ts`, not a separate workflow format. It preserves the node hierarchy, dependency/similarity connections, detailed requirements, AI analysis, answered questions and acceptance criteria. Build planning derives the foundation, code-node agents and final integration task from this source of truth. Architecture, design and rule nodes become managed `AGENTS.md` instructions instead of separate coding agents.
 
-## Reusing it in onboarding
+## Fox Run game example
 
-This is seed data for a future onboarding flow, not an automatically installed example. When offering **Start from an example**:
+`fox-run.blueprint.json` is a reviewed **game** blueprint (`projectType: "game"`) for a small Phaser 3 + Vite + TypeScript arcade game. A fox dashes around a meadow collecting berries while dodging beetles. It uses every game node kind:
+
+- **Engine** (Architecture) and **Core loop** (Game design) become managed `AGENTS.md` instructions, not coding agents.
+- **Fox** and **Beetle** are Entities; **Movement** and **Scoring** are Mechanics; **Meadow** is the Scene.
+- **Sprites** (Asset) and **Sounds** (Audio) are shared resource contracts. Fox defines the sprite sheet, and Beetle and Meadow reference it. Engine defines the sound list, and Meadow and Scoring reference it. Assets and audio do not get their own agents.
+
+Its build plan shows App Studio's game ordering: Fox first, Beetle after it because Beetle references the Fox-owned sprite sheet, then Movement and Scoring after the entities they act on, and finally Meadow, which composes the entities and mechanics before integration.
+
+## Reusing the examples in onboarding
+
+These are seed data for a future onboarding flow, not automatically installed examples. When offering **Start from an example**:
 
 1. Read and validate the JSON with `blueprintSchema`.
 2. Clone it rather than editing the checked-in example.
@@ -19,4 +29,4 @@ This is seed data for a future onboarding flow, not an automatically installed e
 
 The checked-in workflow contains no generated application files, run logs, machine-specific output paths or built/failed statuses. Those belong in the user's chosen output directory, outside this repository. A build writes its own managed `AGENTS.md`, `BLUEPRINT.md`, `APP_STUDIO.md` and `BUILD_REPORT.md`.
 
-`npm test` validates the example schema, its reviewed requirements and its deterministic build graph.
+`npm test` validates each example's schema, its reviewed requirements and its deterministic build graph.
