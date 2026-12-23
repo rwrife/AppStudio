@@ -43,3 +43,28 @@ test('the steampunk OOBE workflow is reusable, reviewed and has a complete build
     completed.add(next.id)
   }
 })
+
+test('the Fox Run game example is a reviewed game blueprint whose plan orders entities, mechanics and scenes', async () => {
+  const text = await readFile(join(import.meta.dirname, '..', 'examples', 'fox-run.blueprint.json'), 'utf8')
+  const blueprint = blueprintSchema.parse(JSON.parse(text))
+  assert.equal(blueprint.projectType, 'game')
+  assert.equal(blueprint.outputDir, '')
+  assert.deepEqual(blueprintGaps(blueprint), [], 'every node is answered, has criteria and every asset/audio contract has an owner')
+  assert.ok(blueprint.nodes.every(node => !['built', 'building', 'queued', 'failed'].includes(node.status)))
+  for (const kind of ['architecture', 'gamedesign', 'entity', 'mechanic', 'scene', 'asset', 'audio'])
+    assert.ok(blueprint.nodes.some(node => node.kind === kind), `missing ${kind} node`)
+  assert.doesNotMatch(text, /Bearer |[A-Z]:\\\\Users\\\\/)
+  const tasks = planBuild(blueprint)
+  const ids = tasks.map(task => task.id)
+  assert.deepEqual(ids, ['foundation', 'agent-fox', 'agent-beetle', 'agent-movement', 'agent-scoring', 'agent-meadow', 'integrate'], 'no agents for game design, assets or audio')
+  const deps = (id: string) => new Set(tasks.find(task => task.id === id)!.dependsOn)
+  assert.ok(deps('agent-beetle').has('agent-fox'), 'beetle references the sprite sheet the fox creates')
+  for (const id of ['agent-movement', 'agent-scoring']) assert.ok(deps(id).has('agent-fox') && deps(id).has('agent-beetle'), `${id} acts on entities`)
+  for (const id of ['agent-fox', 'agent-beetle', 'agent-movement', 'agent-scoring']) assert.ok(deps('agent-meadow').has(id), `meadow waits for ${id}`)
+  const completed = new Set<string>()
+  while (completed.size < tasks.length) {
+    const next = tasks.find(task => !completed.has(task.id) && task.dependsOn.every(id => completed.has(id)))
+    assert.ok(next, 'the example build graph must be acyclic and have no missing dependencies')
+    completed.add(next.id)
+  }
+})

@@ -80,7 +80,7 @@ Ownership coordinates agent work, not runtime availability verification. An agen
 
 ![Shared resource contract and connections](docs/screenshots/resources.png)
 
-The [Brass & Steam example workflow](examples/README.md) provides a portable, reviewed calculator blueprint for future onboarding: nested engine/screen children and a **Copy result** child that depends on **Calculation output** in the other branch. It is seed data, not an automatically installed onboarding screen. All node agents are scheduled by the coordinator; nested requirements do not currently spawn recursive sub-agents.
+The [Brass & Steam example workflow](examples/README.md) provides a portable, reviewed calculator blueprint for future onboarding: nested engine/screen children and a **Copy result** child that depends on **Calculation output** in the other branch. It is seed data, not an automatically installed onboarding screen. All node agents are scheduled by the coordinator; nested requirements do not currently spawn recursive sub-agents. The **Fox Run** example is a reviewed game blueprint showing entities, mechanics, a scene, and shared sprite and sound contracts.
 
 ![Multi-agent build view](docs/screenshots/build.png)
 

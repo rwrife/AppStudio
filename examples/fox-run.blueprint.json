@@ -1,0 +1,326 @@
+{
+  "id": "fox-run",
+  "name": "Fox Run",
+  "projectType": "game",
+  "createdAt": "2026-12-23T17:00:00.000Z",
+  "updatedAt": "2026-12-23T17:00:00.000Z",
+  "outputDir": "",
+  "nodes": [
+    {
+      "id": "fox-run",
+      "parentId": null,
+      "kind": "app",
+      "title": "Fox Run",
+      "titleSource": "manual",
+      "summary": "Fox Run: a short 2D side-scrolling platformer for the browser. A fox runs and jumps through one meadow level, collects berries, avoids beetles and reaches the den. The child nodes define the engine, game design, characters, mechanics, level, sprites and sound.",
+      "questions": [
+        {
+          "id": "fox-run-q1",
+          "question": "What genre and camera view is this game?",
+          "why": "Genre and perspective decide the engine setup and level layout.",
+          "answer": "2D side-scrolling platformer with a camera that follows the fox horizontally. One level only for this example.",
+          "reviewedAnswer": "2D side-scrolling platformer with a camera that follows the fox horizontally. One level only for this example."
+        },
+        {
+          "id": "fox-run-q2",
+          "question": "Which controls and platforms should it support?",
+          "why": "Input and platform decide control mapping and canvas size.",
+          "answer": "Desktop browsers with keyboard: arrow keys or A/D to move, Space or W to jump. Touch controls are out of scope.",
+          "reviewedAnswer": "Desktop browsers with keyboard: arrow keys or A/D to move, Space or W to jump. Touch controls are out of scope."
+        },
+        {
+          "id": "fox-run-q3",
+          "question": "What art and audio style should it have?",
+          "why": "Style guides the sprite and sound contracts.",
+          "answer": "Simple flat pixel art generated in code (no downloaded art), with short chiptune-style sound effects generated at runtime. No music.",
+          "reviewedAnswer": "Simple flat pixel art generated in code (no downloaded art), with short chiptune-style sound effects generated at runtime. No music."
+        }
+      ],
+      "acceptance": [
+        "Runs in a desktop browser from npm run dev and npm run build with no network requests at runtime.",
+        "A player can finish the level or lose all lives, and restart from either end state."
+      ],
+      "status": "ready",
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "engine",
+      "parentId": "fox-run",
+      "kind": "architecture",
+      "title": "Phaser engine setup",
+      "titleSource": "manual",
+      "summary": "Use Phaser 3 with Vite and TypeScript. One Phaser game with an 800x450 canvas, arcade physics and gravity 900. Keep one folder per buildable node (src/fox, src/beetle, src/movement, src/scoring, src/meadow) and document shared exports in APP_STUDIO.md before node agents begin. Provide npm run dev, npm run build and npm test (Vitest for pure logic such as scoring). Install dependencies and run the real checks; do not claim unrun checks.",
+      "questions": [
+        {
+          "id": "engine-q1",
+          "question": "Which engine and build tool should the game use?",
+          "why": "The engine choice shapes every node agent's code.",
+          "answer": "Phaser 3 with Vite and TypeScript; arcade physics only.",
+          "reviewedAnswer": "Phaser 3 with Vite and TypeScript; arcade physics only."
+        }
+      ],
+      "acceptance": [
+        "Phaser 3, Vite and TypeScript build a static site with one documented folder per buildable node.",
+        "npm run dev, npm run build and npm test are documented and pass."
+      ],
+      "status": "ready",
+      "position": {
+        "x": 300,
+        "y": -320
+      }
+    },
+    {
+      "id": "core-loop",
+      "parentId": "fox-run",
+      "kind": "gamedesign",
+      "title": "Core loop",
+      "titleSource": "manual",
+      "summary": "Run right, jump between platforms, collect berries for points and avoid beetles. Touching a beetle from the side costs one of three lives and briefly makes the fox invulnerable; landing on a beetle defeats it. Reaching the den wins; losing all lives or falling off the level is game over.",
+      "questions": [
+        {
+          "id": "core-loop-q1",
+          "question": "How should difficulty work in the single level?",
+          "why": "Difficulty decides enemy placement and pacing.",
+          "answer": "Gentle start with no enemies for the first screen, then beetles spaced so each needs one jump. No timer.",
+          "reviewedAnswer": "Gentle start with no enemies for the first screen, then beetles spaced so each needs one jump. No timer."
+        }
+      ],
+      "acceptance": [
+        "Win, lose, lives, invulnerability and scoring follow these rules exactly."
+      ],
+      "status": "ready",
+      "position": {
+        "x": 300,
+        "y": -160
+      }
+    },
+    {
+      "id": "fox",
+      "parentId": "fox-run",
+      "kind": "entity",
+      "title": "Fox",
+      "titleSource": "manual",
+      "summary": "The player character: a Phaser arcade sprite with idle, run and jump animations, created from the Fox sprite sheet. Exposes createFox(scene, x, y) and the current facing direction. Owns and generates the shared sprite sheet texture.",
+      "questions": [
+        {
+          "id": "fox-q1",
+          "question": "How big is the fox and how should it look?",
+          "why": "Size affects collision boxes and level spacing.",
+          "answer": "32x32 pixels, orange body with a white-tipped tail, drawn in code onto the shared sprite sheet.",
+          "reviewedAnswer": "32x32 pixels, orange body with a white-tipped tail, drawn in code onto the shared sprite sheet."
+        }
+      ],
+      "acceptance": [
+        "createFox returns a sprite with idle, run and jump animations that switch with movement state."
+      ],
+      "status": "ready",
+      "position": {
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "id": "beetle",
+      "parentId": "fox-run",
+      "kind": "entity",
+      "title": "Beetle",
+      "titleSource": "manual",
+      "summary": "An enemy that walks back and forth on a platform and turns at edges or walls. Exposes createBeetle(scene, x, y, range) and a defeat() method that plays a squash frame and removes it.",
+      "questions": [
+        {
+          "id": "beetle-q1",
+          "question": "How should beetles move?",
+          "why": "Enemy behaviour decides collision and patrol code.",
+          "answer": "Patrol left and right at 60 px/s within a range in pixels, turning at platform edges and walls.",
+          "reviewedAnswer": "Patrol left and right at 60 px/s within a range in pixels, turning at platform edges and walls."
+        }
+      ],
+      "acceptance": [
+        "Beetles patrol within their range, turn at edges and can be defeated with defeat()."
+      ],
+      "status": "ready",
+      "position": {
+        "x": 300,
+        "y": 160
+      }
+    },
+    {
+      "id": "movement",
+      "parentId": "fox-run",
+      "kind": "mechanic",
+      "title": "Run and jump",
+      "titleSource": "manual",
+      "summary": "Keyboard-driven platforming for the fox: horizontal speed 200 px/s, jump velocity -450, jump only when touching the ground, with a short coyote time of 100 ms. Exposes attachMovement(scene, fox).",
+      "questions": [
+        {
+          "id": "movement-q1",
+          "question": "Should the fox be able to double jump?",
+          "why": "Jump rules shape level design.",
+          "answer": "No double jump. Add 100 ms coyote time so jumps just after leaving a ledge still work.",
+          "reviewedAnswer": "No double jump. Add 100 ms coyote time so jumps just after leaving a ledge still work."
+        }
+      ],
+      "acceptance": [
+        "Arrow keys/A-D move and Space/W jumps only from the ground or within coyote time."
+      ],
+      "status": "ready",
+      "position": {
+        "x": 600,
+        "y": -80
+      }
+    },
+    {
+      "id": "scoring",
+      "parentId": "fox-run",
+      "kind": "mechanic",
+      "title": "Score and lives",
+      "titleSource": "manual",
+      "summary": "Tracks score, lives and invulnerability as pure logic plus a small HUD text. Berries are worth 10 points; defeating a beetle is worth 50. Exposes createScoring(scene) with collectBerry(), defeatBeetle(), hit() and an onGameOver callback.",
+      "questions": [
+        {
+          "id": "scoring-q1",
+          "question": "Should the score persist between runs?",
+          "why": "Persistence would need storage.",
+          "answer": "No. The score resets on restart; only the current run is shown.",
+          "reviewedAnswer": "No. The score resets on restart; only the current run is shown."
+        }
+      ],
+      "acceptance": [
+        "Score, lives and 1.5 s invulnerability follow the core loop rules and are covered by unit tests."
+      ],
+      "status": "ready",
+      "position": {
+        "x": 600,
+        "y": 80
+      }
+    },
+    {
+      "id": "meadow",
+      "parentId": "fox-run",
+      "kind": "scene",
+      "title": "Meadow level",
+      "titleSource": "manual",
+      "summary": "The single playable level, about four screens wide: ground, floating platforms, 20 berries, 4 beetles and a den at the far right. Wires the fox, beetles, run-and-jump and scoring together, follows the fox with the camera, plays sound effects, and shows win and game-over overlays with press Enter to restart.",
+      "questions": [
+        {
+          "id": "meadow-q1",
+          "question": "How should the level end?",
+          "why": "End states decide overlays and restart.",
+          "answer": "Touching the den shows \"You made it home!\" with the score; game over shows \"Game over\". Enter restarts the level in both cases.",
+          "reviewedAnswer": "Touching the den shows \"You made it home!\" with the score; game over shows \"Game over\". Enter restarts the level in both cases."
+        }
+      ],
+      "acceptance": [
+        "The level is completable, every berry and beetle is reachable, and win and game-over overlays restart with Enter."
+      ],
+      "status": "ready",
+      "position": {
+        "x": 900,
+        "y": 0
+      }
+    },
+    {
+      "id": "sprites",
+      "parentId": "fox-run",
+      "kind": "asset",
+      "title": "Sprite sheet",
+      "titleSource": "manual",
+      "summary": "One generated texture named \"sprites\" with 32x32 frames: fox idle (1), run (4), jump (1); beetle walk (2) and squash (1); berry (1); ground and platform tiles (2); den (1). Created in code at boot, so the game needs no image files.",
+      "questions": [
+        {
+          "id": "sprites-q1",
+          "question": "Should art be image files or generated?",
+          "why": "Generated art avoids external files and licensing.",
+          "answer": "Generated in code at boot from simple shapes; no image files or downloads.",
+          "reviewedAnswer": "Generated in code at boot from simple shapes; no image files or downloads."
+        }
+      ],
+      "acceptance": [
+        "The \"sprites\" texture and its frame names are documented in APP_STUDIO.md and used by all consumers."
+      ],
+      "status": "ready",
+      "position": {
+        "x": 600,
+        "y": 320
+      }
+    },
+    {
+      "id": "sounds",
+      "parentId": "fox-run",
+      "kind": "audio",
+      "title": "Sound effects",
+      "titleSource": "manual",
+      "summary": "Short sound effects generated with the Web Audio API: jump, berry pickup, beetle defeat, hit, win and game over. Exposed as playSound(name). No audio files and no music.",
+      "questions": [
+        {
+          "id": "sounds-q1",
+          "question": "Should sounds respect a mute option?",
+          "why": "Players often play with sound off.",
+          "answer": "Yes: the M key toggles mute for all sound effects.",
+          "reviewedAnswer": "Yes: the M key toggles mute for all sound effects."
+        }
+      ],
+      "acceptance": [
+        "playSound supports all six effect names and M toggles mute."
+      ],
+      "status": "ready",
+      "position": {
+        "x": 300,
+        "y": 320
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "connection-1",
+      "sourceId": "fox",
+      "targetId": "sprites",
+      "kind": "defines"
+    },
+    {
+      "id": "connection-2",
+      "sourceId": "beetle",
+      "targetId": "sprites",
+      "kind": "references"
+    },
+    {
+      "id": "connection-3",
+      "sourceId": "meadow",
+      "targetId": "sprites",
+      "kind": "references"
+    },
+    {
+      "id": "connection-4",
+      "sourceId": "engine",
+      "targetId": "sounds",
+      "kind": "defines"
+    },
+    {
+      "id": "connection-5",
+      "sourceId": "meadow",
+      "targetId": "sounds",
+      "kind": "references"
+    },
+    {
+      "id": "connection-6",
+      "sourceId": "scoring",
+      "targetId": "sounds",
+      "kind": "references"
+    },
+    {
+      "id": "connection-7",
+      "sourceId": "scoring",
+      "targetId": "meadow",
+      "kind": "dependency"
+    },
+    {
+      "id": "connection-8",
+      "sourceId": "fox",
+      "targetId": "beetle",
+      "kind": "similar"
+    }
+  ]
+}
