@@ -33,7 +33,7 @@ export async function readWorldBundle(folder: unknown, projectType: unknown = 'a
     const issue = parsed.error.issues[0]
     throw new Error(`world.json is not a supported WorldStudio bundle (${issue.path.join('.') || 'manifest'}: ${issue.message}).`)
   }
-  const resource = worldResource(parsed.data, type)
+  const resource = worldResource(parsed.data, type, root)
   const missing: string[] = []
   for (const file of resource.files) {
     const target = join(root, ...file.split('/'))

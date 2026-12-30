@@ -53,15 +53,16 @@ const clip = (value: string, max: number) => value.length <= max ? value : `${va
 const posix = (path: string) => path.replace(/\\/g, '/')
 
 /** Turns a WorldStudio export into an Externally provided Asset (games) or Resource (apps) contract. */
-export function worldResource(manifest: WorldManifest, projectType: ProjectType): ImportedResource {
+export function worldResource(manifest: WorldManifest, projectType: ProjectType, folder?: string): ImportedResource {
   const models = manifest.items.filter(item => item.model)
   const files = [manifest.scene, manifest.concept, ...manifest.items.flatMap(item => [item.model, item.reference])]
     .filter((path): path is string => !!path).map(posix)
   const header = [
     `Externally provided WorldStudio scene bundle (format world-studio/1): ${manifest.title}.`,
+    folder && `Bundle folder: ${clip(folder, 400)}.`,
     manifest.location && `Location: ${manifest.location}.`,
     manifest.style && `Style: ${manifest.style}.`,
-    `Static GLB meshes, no rigging or animation; units ${manifest.units}, ${manifest.up} up; each model is normalised to unit size with its base centred at y=0 before instance transforms. Paths are relative to the imported bundle folder.`,
+    `Static GLB meshes, no rigging or animation; units ${manifest.units}, ${manifest.up} up; each model is normalised to unit size with its base centred at y=0 before instance transforms. Paths are relative to the bundle folder.`,
     manifest.scene && `Assembled scene: ${posix(manifest.scene)}.`
   ].filter(Boolean).join(' ')
   const lines = models.map(item => `- ${item.name} (${item.kind}${item.textured ? ', textured' : ''}): ${posix(item.model!)}, ${item.instances.length} placed instance${item.instances.length === 1 ? '' : 's'}`)

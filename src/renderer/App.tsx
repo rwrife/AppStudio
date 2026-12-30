@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight, Check, Cpu, FolderKanban, Hammer, LoaderCircle, MessageCircleQuestion, Network, Pencil, Plus, ShieldCheck, Sparkles, Trash2, Workflow, X } from 'lucide-react'
+import { ArrowRight, Check, Cpu, FolderInput, FolderKanban, Hammer, LoaderCircle, MessageCircleQuestion, Network, Pencil, Plus, ShieldCheck, Sparkles, Trash2, Workflow, X } from 'lucide-react'
 import { MindMap } from './MindMap'
 import { Inspector } from './Inspector'
 import { RelationshipInspector } from './RelationshipInspector'
@@ -7,7 +7,7 @@ import { BuildCenter, BuildPanel, type TaskView } from './BuildView'
 import { SettingsModal } from './SettingsModal'
 import { blueprintGaps, completeness, defaultConnection, descendantIds, kindLabels, planBuild, resourceProblems, resourceState } from '../shared/plan'
 import { childPosition, tidyLayout } from '../shared/layout'
-import { blueprintSchema, resourceKinds, type Blueprint, type BranchSuggestion, type MindNode, type NodeConnection, type NodeKind, type ProjectAction, type ProjectType, type ProviderInfo, type Snapshot } from '../shared/types'
+import { blueprintSchema, projectTypeOf, resourceKinds, type Blueprint, type BranchSuggestion, type MindNode, type NodeConnection, type NodeKind, type ProjectAction, type ProjectType, type ProviderInfo, type Snapshot } from '../shared/types'
 import { desktopCommandSchema, type DesktopCommand, type MapControl } from '../shared/automation'
 
 export const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
@@ -140,6 +140,18 @@ export function App() {
     setSelectedEdgeId(undefined)
     return id
   }, [commit])
+
+  /** Adds a WorldStudio bundle as an external resource child; without a folder the user picks one. */
+  async function importWorld(parentId: string, folder?: string) {
+    const blueprint = draftRef.current
+    if (!blueprint) throw new Error('Open a blueprint first.')
+    const resource = await window.studio.importWorldBundle(projectTypeOf(blueprint), folder)
+    if (!resource) return undefined
+    const id = addChild(parentId, resource.kind, resource.title, resource.summary, undefined, resource.resourceMode)
+    updateNode(id, { titleSource: 'manual', acceptance: resource.acceptance })
+    setSelectedId(id)
+    return { nodeId: id, kind: resource.kind, files: resource.files.length, folder: resource.folder }
+  }
 
   const deleteNode = useCallback((id: string) => {
     commit(blueprint => {
@@ -340,7 +352,7 @@ export function App() {
     if (remoteRef.current || busyRef.current) throw new Error('The desktop is busy. Wait for the current operation.')
     if (settingsOpen && !['mcp_copy_config', 'desktop_scroll', 'desktop_set_view', 'desktop_dismiss_error', 'build_cancel', 'project_stop'].includes(command.action))
       throw new Error('Close Model & agents before using workflow tools, so unsaved settings are not overwritten.')
-    const editable = !['mcp_copy_config', 'settings_update', 'provider_test', 'blueprint_open', 'blueprint_rename', 'node_add', 'desktop_scroll', 'desktop_set_view', 'map_viewport', 'build_cancel', 'build_reveal', 'project_stop', 'project_open', 'providers_refresh', 'desktop_dismiss_error'].includes(command.action)
+    const editable = !['mcp_copy_config', 'settings_update', 'provider_test', 'blueprint_open', 'blueprint_rename', 'node_add', 'resource_import_world', 'desktop_scroll', 'desktop_set_view', 'map_viewport', 'build_cancel', 'build_reveal', 'project_stop', 'project_open', 'providers_refresh', 'desktop_dismiss_error'].includes(command.action)
     remoteRef.current = true
     setRemoteActive(true)
     const current = () => {
@@ -412,6 +424,10 @@ export function App() {
           setSelectedId(id); result = { nodeId: id }
           break
         }
+        case 'resource_import_world':
+          findNode(command.parentId)
+          result = await importWorld(command.parentId, command.folder)
+          break
         case 'node_update':
           findNode(command.nodeId)
           updateNode(command.nodeId, { ...command.patch, ...(command.patch.title !== undefined ? { titleSource: 'manual' as const } : {}) })
@@ -639,6 +655,8 @@ export function App() {
             <div><span className="section-kicker">MIND MAP</span><h2>{draft?.name ?? 'No blueprint open'}{draft && <span className="file-tag">{draft.nodes.length} NODES</span>}</h2></div>
             {draft && selected && <div className="view-tabs">
               <button disabled={draft.nodes.length >= 400} onClick={() => setSelectedId(addChild(selected.id))}><Plus size={13} />Add child</button>
+              <button disabled={draft.nodes.length >= 400 || !!busy} title="Add an exported WorldStudio scene bundle as an externally provided resource"
+                onClick={() => void importWorld(selected.id).catch(reason => setError(errorText(reason)))}><FolderInput size={13} />Import world</button>
               <button disabled={locked || !!busy} onClick={() => void suggest(selected)}><Sparkles size={13} />Suggest branches</button>
               <button disabled={editingLocked} onClick={tidy}><Network size={13} />Tidy</button>
             </div>}

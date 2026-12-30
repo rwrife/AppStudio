@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { Studio } from './studio'
+import { readWorldBundle } from './studio-import'
 import { LocalMcpServer } from './mcp'
 import { desktopCommandSchema, type DesktopCommand } from '../shared/automation'
 
@@ -134,6 +135,12 @@ if (ownsWorkspace) app.whenReady().then(async () => {
     if (result.canceled || !result.filePaths[0]) return undefined
     await studio.setOutputDir(key, result.filePaths[0])
     return result.filePaths[0]
+  })
+  handle('resource:import-world', async (projectType: unknown, folder: unknown) => {
+    if (folder !== undefined) return readWorldBundle(z.string().max(1024).parse(folder), projectType)
+    const result = await dialog.showOpenDialog(window, { title: 'Choose an exported WorldStudio scene bundle folder', properties: ['openDirectory'] })
+    if (result.canceled || !result.filePaths[0]) return undefined
+    return readWorldBundle(result.filePaths[0], projectType)
   })
   handle('build:start', (id: unknown, options: unknown) => studio.startBuild(blueprintId.parse(id), z.object({ retryFailed: z.boolean().optional() }).strict().optional().parse(options)))
   handle('build:set-output', (id: unknown, directory: unknown) => studio.setOutputDir(blueprintId.parse(id), z.string().parse(directory)))
