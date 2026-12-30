@@ -11,6 +11,15 @@ import { assertMapLayout } from './assert-map-layout.mjs'
 const root = join(import.meta.dirname, '..')
 const shots = join(root, 'docs', 'screenshots')
 const data = await mkdtemp(join(tmpdir(), 'app-studio-smoke-'))
+const worldBundle = async parent => {
+  const dir = join(parent, 'mossy-ruins')
+  await mkdir(join(dir, 'models'), { recursive: true })
+  await writeFile(join(dir, 'scene.glb'), 'glTF')
+  await writeFile(join(dir, 'models', 'pillar.glb'), 'glTF')
+  await writeFile(join(dir, 'world.json'), JSON.stringify({ format: 'world-studio/1', title: 'Mossy Ruins', location: 'a forest temple', style: 'low poly', units: 'metres', up: '+Y', scene: 'scene.glb',
+    items: [{ id: 'a', kind: 'prop', name: 'Pillar', description: '', quantity: 1, model: 'models/pillar.glb', textured: false, instances: [{ position: [0, 0, 0], rotationY: 0, scale: 1 }] }] }))
+  return dir
+}
 await mkdir(shots, { recursive: true })
 const mockOptions = { delayAnalysisMs: 150, failAnalysis: false }
 const mock = await startMockServer(mockOptions)
@@ -345,6 +354,19 @@ try {
   await page.getByRole('button', { name: 'Blueprint', exact: true }).click()
   await selectNode('Save calculation')
   await expect(page.getByRole('textbox', { name: 'Node title' })).toHaveValue('Save calculation')
+  // Import world adds an exported WorldStudio bundle as an externally provided resource contract.
+  const world = await worldBundle(data)
+  await app.evaluate(({ dialog }, folder) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] }) }, world)
+  await page.locator('.view-tabs').getByRole('button', { name: 'Import world', exact: true }).click()
+  await expect(page.getByRole('textbox', { name: 'Node title' })).toHaveValue('Mossy Ruins (WorldStudio)')
+  await expect(page.getByLabel('Node type')).toHaveValue('resource')
+  await expect(page.locator('#summary')).toHaveValue(/models\/pillar\.glb, 1 placed instance/)
+  await expect.poll(async () => (await savedBlueprint()).nodes.find(node => node.title === 'Mossy Ruins (WorldStudio)')?.resourceMode).toBe('external')
+  await app.evaluate(({ dialog }) => { dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] }) })
+  const nodesBeforeCancel = (await savedBlueprint()).nodes.length
+  await page.locator('.view-tabs').getByRole('button', { name: 'Import world', exact: true }).click()
+  await page.waitForTimeout(300)
+  assert.equal((await savedBlueprint()).nodes.length, nodesBeforeCancel, 'cancelling the folder picker adds nothing')
   await page.getByTitle('Model settings').click()
   await page.getByRole('dialog').getByText('Model & agents').waitFor()
   await page.getByRole('dialog').getByText('Local models', { exact: true }).click()

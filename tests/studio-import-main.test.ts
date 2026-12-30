@@ -25,6 +25,7 @@ test('a complete bundle becomes an external asset contract without changing the 
     assert.equal(resource.kind, 'asset')
     assert.equal(resource.resourceMode, 'external')
     assert.deepEqual(resource.files, ['scene.glb', 'models/pillar.glb'])
+    assert.ok(resource.summary.includes(`Bundle folder: ${resource.folder}.`), 'agents are told where the bundle lives')
     assert.equal((await readWorldBundle(dir)).kind, 'resource')
   } finally { await rm(dir, { recursive: true, force: true }) }
 })

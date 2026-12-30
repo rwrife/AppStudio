@@ -33,6 +33,7 @@ const api: StudioApi = {
   suggestBranches: (blueprint, nodeId) => ipcRenderer.invoke('ai:branches', blueprint, nodeId),
   draftAcceptance: (blueprint, nodeId) => ipcRenderer.invoke('ai:acceptance', blueprint, nodeId),
   chooseOutputDir: id => ipcRenderer.invoke('build:output-dir', id),
+  importWorldBundle: (projectType, folder) => ipcRenderer.invoke('resource:import-world', projectType, folder),
   startBuild: (id, options) => ipcRenderer.invoke('build:start', id, options),
   cancelBuild: () => ipcRenderer.invoke('build:cancel'),
   revealOutput: id => ipcRenderer.invoke('build:reveal', id),

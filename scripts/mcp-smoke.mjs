@@ -2,7 +2,7 @@ import { _electron as electron, expect } from '@playwright/test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import assert from 'node:assert/strict'
-import { copyFile, mkdtemp, rm, readFile, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, rm, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { startMockServer } from '../tests/fixtures/mock-openai.mjs'
@@ -10,6 +10,15 @@ import { assertMapLayout } from './assert-map-layout.mjs'
 
 const root = join(import.meta.dirname, '..')
 const data = await mkdtemp(join(tmpdir(), 'app-studio-mcp-smoke-'))
+const worldBundle = async parent => {
+  const dir = join(parent, 'mossy-ruins')
+  await mkdir(join(dir, 'models'), { recursive: true })
+  await writeFile(join(dir, 'scene.glb'), 'glTF')
+  await writeFile(join(dir, 'models', 'pillar.glb'), 'glTF')
+  await writeFile(join(dir, 'world.json'), JSON.stringify({ format: 'world-studio/1', title: 'Mossy Ruins', location: 'a forest temple', style: 'low poly', units: 'metres', up: '+Y', scene: 'scene.glb',
+    items: [{ id: 'a', kind: 'prop', name: 'Pillar', description: '', quantity: 1, model: 'models/pillar.glb', textured: false, instances: [{ position: [0, 0, 0], rotationY: 0, scale: 1 }] }] }))
+  return dir
+}
 const options = { delayAnalysisMs: 200, failAnalysis: false, delayAgentMs: 0 }
 const mock = await startMockServer(options)
 await writeFile(join(data, 'settings.json'), JSON.stringify({ provider: 'local', localEndpoint: mock.url, maxParallelAgents: 1 }))
@@ -214,6 +223,18 @@ try {
   await page.locator('#project-type').selectOption('app')
   await expect.poll(async () => active(await state()).projectType).toBe(undefined)
   await call('blueprint_set_type', { projectType: 'film' }, /Invalid|invalid|expected/)
+  // resource_import_world reads a WorldStudio bundle from a folder and adds an external Asset (games) or Resource (apps).
+  const world = await worldBundle(data)
+  const imported = (await call('resource_import_world', { parentId: rootId, folder: world })).result
+  assert.equal(imported.kind, 'resource')
+  assert.equal(imported.files, 2)
+  const worldNode = active(await state()).nodes.find(node => node.id === imported.nodeId)
+  assert.deepEqual([worldNode.kind, worldNode.resourceMode, worldNode.title, worldNode.parentId], ['resource', 'external', 'Mossy Ruins (WorldStudio)', rootId])
+  assert.match(worldNode.summary, /Bundle folder: .*mossy-ruins/)
+  assert.equal(worldNode.acceptance.length, 3)
+  await call('resource_import_world', { parentId: rootId, folder: join(data, 'no-such-bundle') }, /does not exist/)
+  await call('resource_import_world', { parentId: rootId, folder: data }, /no world\.json/)
+  await call('node_delete', { nodeId: imported.nodeId, confirm: true })
   assert.equal((await state()).desktop.resourceProblems[0].nodeId, resourceId)
   await call('connection_add', { connection: { sourceId: storageId, targetId: resourceId, kind: 'defines' } })
   await call('desktop_dismiss_error')

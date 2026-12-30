@@ -338,6 +338,8 @@ export interface StudioApi {
   draftAcceptance(blueprint: Blueprint, nodeId: string): Promise<string[]>
   testProvider(): Promise<string>
   chooseOutputDir(blueprintId: string): Promise<string | undefined>
+  /** Reads a WorldStudio scene bundle as an external resource contract. Without a folder, asks the user to pick one; undefined if they cancel. */
+  importWorldBundle(projectType: ProjectType, folder?: string): Promise<import('./studio-import').ImportedResource & { folder: string } | undefined>
   /** `retryFailed` keeps the last failed or stopped run's finished tasks and re-runs the rest from the current blueprint. */
   startBuild(blueprintId: string, options?: { retryFailed?: boolean }): Promise<BuildRun>
   cancelBuild(): Promise<void>
