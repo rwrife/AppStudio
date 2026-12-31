@@ -7,6 +7,8 @@ import type { MindNode, ProjectType } from './types'
  *
  * Supported formats are taken from what each studio writes today, not from a separately agreed contract:
  * - WorldStudio `world-studio/1`: the `world.json` written by "Export scene bundle" (src/main/world.ts worldManifest).
+ * - SoundStudio take export: the audio file plus the `<name>.provenance.json` written beside it (src/main/takes.ts export).
+ *   The record has no format version, so it is recognised by `exportedBy: 'Sound Studio'`.
  */
 
 /** A path inside an exported bundle: relative, forward or back slashes, no drive, root, `..` or control characters. */
@@ -84,5 +86,90 @@ export function worldResource(manifest: WorldManifest, projectType: ProjectType,
       'Treat the meshes as static: no rigging, skinning or animation.'
     ],
     files: [...new Set(files)]
+  }
+}
+
+/** The audio file named by a SoundStudio record: a plain WAV or FLAC file name beside the record, no folders. */
+const audioFileSchema = bundlePathSchema.refine(value => !/[\\/]/.test(value) && /\.(wav|flac)$/i.test(value),
+  'The audio file must be a .wav or .flac file beside its provenance record.')
+
+export const soundProvenanceSchema = z.object({
+  exportedBy: z.literal('Sound Studio'),
+  exportedAt: name(64).optional(),
+  audioFile: audioFileSchema,
+  take: z.object({
+    id: name(64).optional(),
+    createdAt: name(64).optional(),
+    title: name(200).default(''),
+    workspace: z.enum(['effects', 'music'])
+  }),
+  audio: z.object({
+    format: z.enum(['wav', 'flac']),
+    sampleRate: z.number().int().min(1).max(768000),
+    channels: z.number().int().min(1).max(32),
+    bitsPerSample: z.number().int().min(1).max(64),
+    durationSeconds: z.number().finite().min(0).max(86400).nullable().default(null)
+  }),
+  request: z.object({
+    prompt: name(4000).default(''),
+    category: name(120).default(''),
+    mood: name(120).default(''),
+    tempo: z.number().finite().nullable().default(null),
+    musicKey: name(32).default(''),
+    seed: z.number().int().optional(),
+    loop: z.boolean().default(false),
+    instrumental: z.boolean().default(true)
+  }),
+  model: z.object({
+    label: name(120).min(1),
+    execution: z.enum(['local', 'cloud', 'workflow']).optional(),
+    provider: name(120).nullable().default(null)
+  })
+}).refine(value => value.audioFile.toLowerCase().endsWith(`.${value.audio.format}`),
+  { message: 'The audio file extension must match the recorded audio format.', path: ['audioFile'] })
+export type SoundProvenance = z.infer<typeof soundProvenanceSchema>
+
+/** The record SoundStudio writes beside an exported take: `<name>.wav` gets `<name>.provenance.json`. */
+export const provenanceFileFor = (audioFile: string) => audioFile.replace(/\.[^.\\/]+$/, '.provenance.json')
+
+const channelText = (channels: number) => channels === 1 ? 'mono' : channels === 2 ? 'stereo' : `${channels} channels`
+
+/** Turns a SoundStudio take export into an Externally provided Audio (games) or Resource (apps) contract. */
+export function soundResource(provenance: SoundProvenance, projectType: ProjectType, folder?: string): ImportedResource {
+  const { take, audio, request, model } = provenance
+  const music = take.workspace === 'music'
+  const label = clip((take.title || request.prompt.slice(0, 60)).replace(/\s+/g, ' ').trim() || 'Sound Studio take', 100)
+  const record = provenanceFileFor(provenance.audioFile)
+  const format = [
+    audio.format.toUpperCase(), `${audio.sampleRate} Hz`, channelText(audio.channels), `${audio.bitsPerSample}-bit`,
+    audio.durationSeconds !== null && `${Math.round(audio.durationSeconds * 10) / 10} s`
+  ].filter(Boolean).join(', ')
+  const details = [
+    request.category && `Category: ${request.category}.`,
+    request.mood && `Mood: ${request.mood}.`,
+    music && request.tempo !== null && `Tempo: ${request.tempo} BPM.`,
+    music && request.musicKey && `Key: ${request.musicKey}.`,
+    music && (request.instrumental ? 'Instrumental.' : 'Has vocals.'),
+    request.loop && 'Generated as a loop.'
+  ].filter(Boolean).join(' ')
+  const summary = [
+    `Externally provided SoundStudio ${music ? 'music track' : 'sound effect'}: ${label}.`,
+    folder && `Folder: ${clip(folder, 400)}.`,
+    `Audio file: ${provenance.audioFile} (${format}); its provenance record ${record} sits beside it. Paths are relative to the folder.`,
+    details,
+    `Model: ${model.label}${model.execution ? ` (${model.execution})` : ''}.`,
+    request.prompt && `Prompt: ${clip(request.prompt.replace(/\s+/g, ' ').trim(), 1000)}`
+  ].filter(Boolean).join(' ')
+  return {
+    kind: projectType === 'game' ? 'audio' : 'resource',
+    resourceMode: 'external',
+    title: clip(`${label} (SoundStudio)`, 120),
+    summary: clip(summary, 2000),
+    acceptance: [
+      'Load the imported audio file from the folder unchanged; do not regenerate, re-encode or rename it.',
+      request.loop ? 'Play it looped where the design calls for continuous sound.' : 'Play it as a one-shot unless the design asks for looping; it was not generated as a loop.',
+      `Keep ${record} with the audio so its prompt, model and settings stay traceable.`
+    ],
+    files: [provenance.audioFile]
   }
 }
